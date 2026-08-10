@@ -50,14 +50,22 @@
         <action>SistemaAtualizar</action>
     </menuitem>
 
-    <menuitem label='Minecraft Server'>
+    <menuitem label='Minecraft'>
         <icon>fas:cube fa-fw green</icon>
-        <action>MinecraftServer</action>
-    </menuitem>
-
-    <menuitem label='Estatísticas Minecraft'>
-        <icon>fas:chart-simple fa-fw green</icon>
-        <action>MinecraftEstatisticas</action>
+        <menu>
+              <menuitem label='Server'>
+                  <icon>fas:server fa-fw green</icon>
+                  <action>MinecraftServer</action>
+              </menuitem>
+              <menuitem label='Estatísticas'>
+                  <icon>fas:chart-simple fa-fw green</icon>
+                  <action>MinecraftEstatisticas</action>
+              </menuitem>
+              <menuitem label='Backup'>
+                  <icon>fas:cloud-arrow-up fa-fw green</icon>
+                  <action>MinecraftBackupList</action>
+              </menuitem>
+        </menu>
     </menuitem>
 
     <menuitem label='Logs'>

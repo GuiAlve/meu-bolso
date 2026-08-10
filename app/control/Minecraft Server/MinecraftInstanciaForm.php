@@ -37,9 +37,12 @@ class MinecraftInstanciaForm extends TPage
         $this->form->addHeaderActionLink('Fechar', new TAction([$this, 'onClose']), 'fa:times red');
         $this->form->setClientValidation(true);
 
-        $id         = new TEntry('id');
-        $tipo       = new TEntry('tipo');
-        $custo_hora = new TEntry('custo_hora');
+        $id              = new TEntry('id');
+        $tipo            = new TEntry('tipo');
+        $custo_hora      = new TEntry('custo_hora');
+        $mundo_path      = new TEntry('mundo_path');
+        $s3_bucket       = new TEntry('s3_bucket');
+        $servico_systemd = new TEntry('servico_systemd');
 
         $id->setEditable(false);
         $id->setSize('30%');
@@ -51,12 +54,26 @@ class MinecraftInstanciaForm extends TPage
         $custo_hora->setNumericMask(4, '.', ',', false);
         $custo_hora->setProperty('autocomplete', 'off');
 
+        $mundo_path->setSize('100%');
+        $mundo_path->setMaxLength(255);
+        $mundo_path->setProperty('placeholder', 'ex: /opt/minecraft/world');
+        $s3_bucket->setSize('100%');
+        $s3_bucket->setMaxLength(255);
+        $s3_bucket->setProperty('placeholder', 'ex: meu-bucket/minecraft');
+        $servico_systemd->setSize('100%');
+        $servico_systemd->setMaxLength(64);
+        $servico_systemd->setProperty('placeholder', 'opcional, ex: minecraft');
+
         $tipo->addValidation('Tipo de instância', new TRequiredValidator);
         $custo_hora->addValidation('Custo por hora', new TRequiredValidator);
 
         $this->form->addFields([new TLabel('ID')], [$id]);
         $this->form->addFields([new TLabel('<b>Tipo de instância*</b>')], [$tipo]);
         $this->form->addFields([new TLabel('<b>Custo por hora (US$)*</b>')], [$custo_hora]);
+        $this->form->addContent(['<hr style="margin:14px 0"><b style="color:#5b8731"><i class="fa-solid fa-database"></i>&nbsp; Backup do mundo (SSM &rarr; S3)</b>']);
+        $this->form->addFields([new TLabel('Caminho do mundo na EC2')], [$mundo_path]);
+        $this->form->addFields([new TLabel('Bucket/prefixo S3')], [$s3_bucket]);
+        $this->form->addFields([new TLabel('Serviço systemd (opcional)')], [$servico_systemd]);
 
         $this->form->addAction('Salvar', new TAction([$this, 'onSave']), 'fa:save green');
 
@@ -99,9 +116,12 @@ class MinecraftInstanciaForm extends TPage
             }
 
             // Máscara US-style (dec '.', milhar ','): remove milhares antes de converter
-            $instancia->tipo       = $data->tipo;
-            $instancia->custo_hora = (float) str_replace(',', '', (string) $data->custo_hora);
-            $instancia->usuario_id = TSession::getValue('userid');
+            $instancia->tipo            = $data->tipo;
+            $instancia->custo_hora      = (float) str_replace(',', '', (string) $data->custo_hora);
+            $instancia->mundo_path      = trim((string) $data->mundo_path)      ?: null;
+            $instancia->s3_bucket       = trim((string) $data->s3_bucket)       ?: null;
+            $instancia->servico_systemd = trim((string) $data->servico_systemd) ?: null;
+            $instancia->usuario_id      = TSession::getValue('userid');
             $instancia->store();
 
             TTransaction::close();

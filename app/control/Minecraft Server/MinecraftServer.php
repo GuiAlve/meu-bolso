@@ -30,6 +30,10 @@ class MinecraftServer extends TPage
     // Tarifa padrão da instância EC2, em US$ por hora (usada se não houver cadastro).
     const COST_PER_HOUR = 0.10;
 
+    // Backup automático: só dispara com a instância online há pelo menos este tempo
+    // (segundos) e respeitando o mesmo intervalo mínimo entre backups. 2h = 7200s.
+    const BACKUP_MIN_UPTIME = 7200;
+
     protected $form;
     protected $datagrid;
     protected $controlForm;
@@ -169,6 +173,9 @@ class MinecraftServer extends TPage
         // check de status: se a instância está desligada, não pode haver sessão "Em andamento"
         self::reconcileSessions($status);
 
+        // atualiza o status dos backups pendentes (comandos SSM em andamento)
+        self::reconcileBackups();
+
         $badge  = self::getStatusBadge($status['state']);
 
         $card = new TElement('div');
@@ -190,6 +197,9 @@ class MinecraftServer extends TPage
         $row->add($ipBlock);
         $card->add($row);
 
+        // linha com o status do último backup do mundo
+        $card->add(self::buildBackupInfo());
+
         $this->controlForm->addContent([$card]);
 
         $this->controlForm->addAction('Atualizar status', new TAction([__CLASS__, 'onRefreshStatus']), 'fa:sync blue', 'btn_reload_ec2');
@@ -202,6 +212,8 @@ class MinecraftServer extends TPage
         if ($status['state'] === 'running')
         {
             $this->controlForm->addAction('Desligar', new TAction([__CLASS__, 'onStop']), 'fa:power-off red');
+            // backup só é possível com a instância ligada (SSM exige o agente ativo)
+            $this->controlForm->addAction('Fazer backup', new TAction([__CLASS__, 'onBackup']), 'fa:database purple');
         }
 
         if (in_array($status['state'], ['pending', 'stopping']))
@@ -755,6 +767,537 @@ class MinecraftServer extends TPage
     public static function onRefreshStatus($param)
     {
         AdiantiCoreApplication::loadPage(__CLASS__);
+    }
+
+    // ------------------------------------------------------------------
+    // Backup do mundo (AWS SSM Run Command -> S3)
+    // ------------------------------------------------------------------
+
+    /**
+     * Renderiza a linha de status do último backup do mundo no card de controle.
+     */
+    private static function buildBackupInfo()
+    {
+        $wrap = new TElement('div');
+        $wrap->style = 'margin-top:16px; padding-top:14px; border-top:1px solid #e3e6ea; font-size:13px; color:#555;';
+
+        $texto = 'Nenhum backup realizado ainda.';
+        $icon  = 'fa-database';
+        $color = '#888';
+
+        try
+        {
+            TTransaction::open(self::DATABASE);
+
+            $criteria = new TCriteria();
+            $criteria->add(new TFilter('instance_id', '=', self::INSTANCE_ID));
+            $criteria->setProperty('order', 'iniciado_em');
+            $criteria->setProperty('direction', 'desc');
+            $criteria->setProperty('limit', 1);
+
+            $repo    = new TRepository('MinecraftBackup');
+            $backups = $repo->load($criteria);
+
+            if (!empty($backups))
+            {
+                $b   = $backups[0];
+                $qdo = date('d/m/Y H:i', strtotime($b->iniciado_em));
+                $map = [
+                    'sucesso'  => ['#28a745', 'fa-circle-check',        'concluído'],
+                    'erro'     => ['#dc3545', 'fa-circle-xmark',        'falhou'],
+                    'pendente' => ['#fd7e14', 'fa-circle-notch fa-spin', 'em andamento'],
+                ];
+                [$color, $icon, $label] = $map[$b->status] ?? ['#888', 'fa-database', $b->status];
+                $texto = sprintf('Último backup: <b>%s</b> (%s)', $qdo, htmlspecialchars($label));
+                if ($b->status === 'erro' && !empty($b->mensagem))
+                {
+                    $texto .= ' — ' . htmlspecialchars(mb_substr((string) $b->mensagem, 0, 200));
+                }
+            }
+
+            TTransaction::close();
+        }
+        catch (Exception $e)
+        {
+            TTransaction::rollbackAll();
+        }
+
+        $wrap->add(sprintf('<i class="fa-solid %s" style="color:%s; margin-right:6px;"></i>%s', $icon, $color, $texto));
+
+        return $wrap;
+    }
+
+    /**
+     * Carrega a configuração de backup (caminho do mundo, bucket S3 e serviço
+     * systemd) do cadastro de instância. Usa o registro mais recente que tenha
+     * os campos essenciais preenchidos — funciona também via cron (sem usuário
+     * logado). Deve ser chamado dentro de uma transação aberta.
+     *
+     * @return array|null ['mundo_path' => ..., 's3_bucket' => ..., 'servico' => ...]
+     */
+    private static function getBackupConfig()
+    {
+        $criteria = new TCriteria();
+        $criteria->setProperty('order', 'id');
+        $criteria->setProperty('direction', 'desc');
+
+        $repo    = new TRepository('MinecraftInstancia');
+        $objects = $repo->load($criteria);
+
+        foreach ($objects as $obj)
+        {
+            $mundo  = trim((string) $obj->mundo_path);
+            $bucket = trim((string) $obj->s3_bucket);
+
+            if ($mundo !== '' && $bucket !== '')
+            {
+                return [
+                    'mundo_path' => $mundo,
+                    's3_bucket'  => $bucket,
+                    'servico'    => trim((string) $obj->servico_systemd),
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Dispara o backup do mundo: monta um script que empacota o world e o envia
+     * ao S3, executado dentro da EC2 via AWS SSM Run Command. Registra o backup
+     * como "pendente"; o status final é atualizado por reconcileBackups().
+     *
+     * Chamável pela UI (botão) e pela CLI/cron:
+     *   php cmd.php "class=MinecraftServer&method=onBackup"
+     */
+    public static function onBackup($param = null)
+    {
+        $isCli  = (php_sapi_name() === 'cli');
+        $origin = self::resolveOrigin($param);
+
+        try
+        {
+            TTransaction::open(self::DATABASE);
+            $cfg = self::getBackupConfig();
+            TTransaction::close();
+
+            if (!$cfg)
+            {
+                throw new Exception('Configure o caminho do mundo e o bucket S3 em "Configurar instância" antes de fazer backup.');
+            }
+
+            $mundo   = self::sanitizePath($cfg['mundo_path']);
+            $servico = self::sanitizeToken($cfg['servico']);
+            $bucket  = self::normalizeBucket($cfg['s3_bucket']);
+
+            if ($mundo === null)
+            {
+                throw new Exception('Caminho do mundo inválido: ' . $cfg['mundo_path']);
+            }
+            if ($bucket === null)
+            {
+                throw new Exception('Bucket S3 inválido: ' . $cfg['s3_bucket']);
+            }
+
+            // o SSM só executa com a instância ligada (agente ativo)
+            $estado = self::getInstanceStatus(self::INSTANCE_ID)['state'] ?? '';
+            if ($estado !== 'running')
+            {
+                throw new Exception('O servidor precisa estar ligado para fazer backup (estado atual: ' . $estado . ').');
+            }
+
+            $ts      = date('Ymd-His');
+            $nome    = "mc-world-{$ts}.tar.gz";
+            $file    = "/tmp/{$nome}";
+            $destino = "s3://{$bucket}/{$nome}";
+            $parent  = rtrim(dirname($mundo), '/');
+            $base    = basename($mundo);
+
+            // script executado dentro da EC2 pelo agente SSM (como root)
+            $lines   = [
+                'set -e',
+                'FILE=' . escapeshellarg($file),
+            ];
+
+            if ($servico !== '')
+            {
+                $lines[] = 'SVC=' . escapeshellarg($servico);
+                // garante que o serviço volte a subir mesmo se o tar/upload falhar
+                $lines[] = "trap 'systemctl start \"\$SVC\" >/dev/null 2>&1 || true' EXIT";
+                $lines[] = 'systemctl stop "$SVC"';
+            }
+
+            $lines[] = sprintf('tar -czf "$FILE" -C %s %s', escapeshellarg($parent), escapeshellarg($base));
+            $lines[] = sprintf('aws s3 cp "$FILE" %s', escapeshellarg($destino));
+            $lines[] = 'rm -f "$FILE"';
+            $lines[] = 'echo ' . escapeshellarg('backup-ok ' . $destino);
+
+            $commandId = self::sendSsmCommand($lines);
+
+            if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', (string) $commandId))
+            {
+                throw new Exception('Falha ao enviar comando SSM: ' . $commandId);
+            }
+
+            // registra o backup como pendente; status atualizado no próximo load
+            TTransaction::open(self::DATABASE);
+            $backup = new MinecraftBackup;
+            $backup->instance_id = self::INSTANCE_ID;
+            $backup->command_id  = $commandId;
+            $backup->nome        = $nome;
+            $backup->s3_key      = $destino;
+            $backup->status      = 'pendente';
+            $backup->iniciado_em = date('Y-m-d H:i:s');
+            $backup->usuario_id  = TSession::getValue('userid');
+            $backup->store();
+            TTransaction::close();
+
+            $msg = 'Backup iniciado. O arquivo será enviado para ' . $destino;
+
+            if ($isCli)
+            {
+                echo $msg . "\n";
+                return;
+            }
+
+            new TMessage('info', $msg);
+        }
+        catch (Exception $e)
+        {
+            TTransaction::rollbackAll();
+
+            if ($isCli)
+            {
+                echo 'Erro: ' . $e->getMessage() . "\n";
+                return;
+            }
+
+            new TMessage('error', $e->getMessage());
+        }
+
+        if (!$isCli)
+        {
+            AdiantiCoreApplication::loadPage($origin);
+        }
+    }
+
+    /**
+     * Backup automático baseado no tempo de sessão (não em horário fixo).
+     *
+     * Dispara um backup apenas se a instância estiver ligada há pelo menos
+     * BACKUP_MIN_UPTIME e se o último backup (não-falho) também for mais antigo
+     * que esse intervalo. Assim, rodando por cron a cada ~15-30 min, obtém-se o
+     * primeiro backup ~2h após o servidor ligar e, se seguir online, a cada ~2h.
+     *
+     * Uso por cron:
+     *   php cmd.php "class=MinecraftServer&method=onAutoBackup"
+     */
+    public static function onAutoBackup($param = null)
+    {
+        $isCli = (php_sapi_name() === 'cli');
+        $log   = function($m) use ($isCli) { if ($isCli) { echo $m . "\n"; } };
+
+        // 1. a instância precisa estar ligada
+        $status = self::getInstanceStatus(self::INSTANCE_ID);
+        $state  = $status['state'] ?? '';
+
+        if ($state !== 'running')
+        {
+            $log('Instância não está ligada (estado: ' . $state . '). Nada a fazer.');
+            return;
+        }
+
+        // garante que exista uma sessão aberta coerente com o estado real
+        self::reconcileSessions($status);
+
+        try
+        {
+            TTransaction::open(self::DATABASE);
+
+            // sessão aberta atual (início = LaunchTime real da instância)
+            $critS = new TCriteria();
+            $critS->add(new TFilter('instance_id', '=', self::INSTANCE_ID));
+            $critS->add(new TFilter('hora_fim', 'IS', NULL));
+            $critS->setProperty('order', 'hora_inicio');
+            $critS->setProperty('direction', 'desc');
+            $sessoes = (new TRepository('MinecraftSessao'))->load($critS);
+            $sessao  = $sessoes[0] ?? null;
+
+            // último backup que não falhou (pendente ou sucesso)
+            $critB = new TCriteria();
+            $critB->add(new TFilter('instance_id', '=', self::INSTANCE_ID));
+            $critB->add(new TFilter('status', '!=', 'erro'));
+            $critB->setProperty('order', 'iniciado_em');
+            $critB->setProperty('direction', 'desc');
+            $backups = (new TRepository('MinecraftBackup'))->load($critB);
+            $ultimo  = $backups[0] ?? null;
+
+            TTransaction::close();
+
+            if (!$sessao)
+            {
+                $log('Sem sessão aberta para medir o tempo online.');
+                return;
+            }
+
+            // 2. online há tempo suficiente?
+            $uptime = time() - strtotime($sessao->hora_inicio);
+            if ($uptime < self::BACKUP_MIN_UPTIME)
+            {
+                $log('Online há ' . floor($uptime / 60) . ' min; aguardando ' . (self::BACKUP_MIN_UPTIME / 3600) . 'h.');
+                return;
+            }
+
+            // 3. respeita o intervalo mínimo desde o último backup
+            if ($ultimo)
+            {
+                $desde = time() - strtotime($ultimo->iniciado_em);
+                if ($desde < self::BACKUP_MIN_UPTIME)
+                {
+                    $log('Último backup há ' . floor($desde / 60) . ' min; ainda dentro do intervalo.');
+                    return;
+                }
+            }
+
+            // 4. condições satisfeitas: dispara o backup (reaproveita onBackup)
+            $log('Disparando backup automático (online há ' . floor($uptime / 3600) . 'h).');
+            self::onBackup(['auto' => '1']);
+        }
+        catch (Exception $e)
+        {
+            TTransaction::rollbackAll();
+            $log('Erro: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Resolve a página a recarregar após o backup (whitelist p/ evitar injeção).
+     */
+    private static function resolveOrigin($param)
+    {
+        $permitidas = ['MinecraftServer', 'MinecraftBackupList'];
+        $origin     = is_array($param) && !empty($param['origin']) ? $param['origin'] : __CLASS__;
+
+        return in_array($origin, $permitidas, true) ? $origin : __CLASS__;
+    }
+
+    /**
+     * Envia um script (array de linhas de shell) para a EC2 via SSM Run Command.
+     * Retorna o CommandId (ou a mensagem de erro do AWS CLI).
+     */
+    private static function sendSsmCommand(array $lines)
+    {
+        $params = json_encode([
+            'commands'         => array_values($lines),
+            'executionTimeout' => ['3600'],
+        ]);
+
+        // usa arquivo temporário (file://) para evitar problemas de escaping do JSON
+        $tmp = tempnam(sys_get_temp_dir(), 'ssm_');
+        file_put_contents($tmp, $params);
+
+        $command = sprintf(
+            'aws ssm send-command --instance-ids %s --document-name %s --comment %s --parameters %s --profile %s --query "Command.CommandId" --output text 2>&1',
+            escapeshellarg(self::INSTANCE_ID),
+            escapeshellarg('AWS-RunShellScript'),
+            escapeshellarg('Backup do mundo Minecraft'),
+            escapeshellarg('file://' . $tmp),
+            escapeshellarg(self::AWS_PROFILE)
+        );
+
+        $output = shell_exec($command);
+        @unlink($tmp);
+
+        return trim((string) $output);
+    }
+
+    /**
+     * Atualiza o status dos backups pendentes consultando o SSM
+     * (get-command-invocation). Ao concluir com sucesso, busca o tamanho do
+     * arquivo no S3. Chamado no carregamento das páginas de Minecraft.
+     */
+    public static function reconcileBackups()
+    {
+        try
+        {
+            TTransaction::open(self::DATABASE);
+
+            $criteria = new TCriteria();
+            $criteria->add(new TFilter('instance_id', '=', self::INSTANCE_ID));
+            $criteria->add(new TFilter('status', '=', 'pendente'));
+
+            $repo      = new TRepository('MinecraftBackup');
+            $pendentes = $repo->load($criteria);
+
+            foreach ($pendentes as $backup)
+            {
+                if (empty($backup->command_id))
+                {
+                    continue;
+                }
+
+                $command = sprintf(
+                    'aws ssm get-command-invocation --command-id %s --instance-id %s --profile %s --query "[Status,StandardErrorContent,StandardOutputContent]" --output json 2>&1',
+                    escapeshellarg($backup->command_id),
+                    escapeshellarg(self::INSTANCE_ID),
+                    escapeshellarg(self::AWS_PROFILE)
+                );
+
+                $data = json_decode((string) shell_exec($command), true);
+
+                // invocação ainda não registrada ou erro transitório: mantém pendente
+                if (!is_array($data))
+                {
+                    continue;
+                }
+
+                $ssmStatus = $data[0] ?? '';
+                $stderr    = $data[1] ?? '';
+                $stdout    = $data[2] ?? '';
+
+                if ($ssmStatus === 'Success')
+                {
+                    $backup->status        = 'sucesso';
+                    $backup->mensagem      = trim((string) $stdout);
+                    $backup->tamanho_bytes = self::fetchS3Size($backup->s3_key);
+                    $backup->concluido_em  = date('Y-m-d H:i:s');
+                    $backup->store();
+                }
+                elseif (in_array($ssmStatus, ['Failed', 'Cancelled', 'TimedOut'], true))
+                {
+                    $backup->status       = 'erro';
+                    $backup->mensagem     = trim((string) ($stderr ?: $stdout ?: $ssmStatus));
+                    $backup->concluido_em = date('Y-m-d H:i:s');
+                    $backup->store();
+                }
+                // Pending / InProgress: mantém pendente
+            }
+
+            TTransaction::close();
+        }
+        catch (Exception $e)
+        {
+            TTransaction::rollbackAll();
+        }
+    }
+
+    /** Consulta o tamanho (bytes) de um objeto no S3 a partir da URI s3://bucket/chave. */
+    private static function fetchS3Size($s3uri)
+    {
+        if (!preg_match('#^s3://([^/]+)/(.+)$#', (string) $s3uri, $m))
+        {
+            return null;
+        }
+
+        $command = sprintf(
+            'aws s3api head-object --bucket %s --key %s --profile %s --query ContentLength --output text 2>&1',
+            escapeshellarg($m[1]),
+            escapeshellarg($m[2]),
+            escapeshellarg(self::AWS_PROFILE)
+        );
+
+        $out = trim((string) shell_exec($command));
+
+        return ctype_digit($out) ? (int) $out : null;
+    }
+
+    /**
+     * Gera uma URL pré-assinada (temporária) para baixar um objeto do S3.
+     * Requer que o profile tenha s3:GetObject no bucket. Retorna null em caso de erro.
+     */
+    public static function presignUrl($s3uri, $expires = 300)
+    {
+        if (!preg_match('#^s3://[^/]+/.+#i', (string) $s3uri))
+        {
+            return null;
+        }
+
+        $command = sprintf(
+            'aws s3 presign %s --expires-in %d --profile %s 2>&1',
+            escapeshellarg($s3uri),
+            (int) $expires,
+            escapeshellarg(self::AWS_PROFILE)
+        );
+
+        $out = trim((string) shell_exec($command));
+
+        return preg_match('#^https?://#i', $out) ? $out : null;
+    }
+
+    /**
+     * Remove um objeto do S3. Retorna null em caso de sucesso, ou a mensagem de erro.
+     */
+    public static function deleteS3Object($s3uri)
+    {
+        if (!preg_match('#^s3://[^/]+/.+#i', (string) $s3uri))
+        {
+            return 'Caminho S3 inválido: ' . $s3uri;
+        }
+
+        $command = sprintf(
+            'aws s3 rm %s --profile %s 2>&1',
+            escapeshellarg($s3uri),
+            escapeshellarg(self::AWS_PROFILE)
+        );
+
+        $out = trim((string) shell_exec($command));
+
+        // "delete: s3://..." em caso de sucesso; vazio se o objeto já não existia
+        if ($out === '' || stripos($out, 'delete:') === 0)
+        {
+            return null;
+        }
+
+        return $out;
+    }
+
+    /** Valida um caminho absoluto simples (sem aspas/espaços). Retorna null se inválido. */
+    private static function sanitizePath($path)
+    {
+        $path = trim((string) $path);
+
+        if ($path === '' || $path[0] !== '/')
+        {
+            return null;
+        }
+        if (!preg_match('#^/[A-Za-z0-9_./-]+$#', $path))
+        {
+            return null;
+        }
+
+        return rtrim($path, '/');
+    }
+
+    /** Valida um token simples (nome de serviço systemd). Retorna '' se ausente/inválido. */
+    private static function sanitizeToken($token)
+    {
+        $token = trim((string) $token);
+
+        if ($token === '')
+        {
+            return '';
+        }
+
+        return preg_match('/^[A-Za-z0-9_.@-]+$/', $token) ? $token : '';
+    }
+
+    /** Normaliza o destino S3 para "bucket/prefixo" (sem s3://, sem barras nas pontas). */
+    private static function normalizeBucket($bucket)
+    {
+        $bucket = trim((string) $bucket);
+        $bucket = preg_replace('#^s3://#i', '', $bucket);
+        $bucket = trim($bucket, '/');
+
+        if ($bucket === '')
+        {
+            return null;
+        }
+        if (!preg_match('#^[A-Za-z0-9_.\-/]+$#', $bucket))
+        {
+            return null;
+        }
+
+        return $bucket;
     }
 }
 ?>
