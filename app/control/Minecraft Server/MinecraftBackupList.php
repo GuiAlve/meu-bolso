@@ -29,9 +29,11 @@ class MinecraftBackupList extends TPage
         $this->setDefaultOrder('iniciado_em', 'desc');
         $this->setLimit(20);
 
-        // lista os backups da instância (recurso compartilhado: todos os usuários)
+        // lista os backups da instância (recurso compartilhado: todos os usuários),
+        // ocultando os excluídos (soft delete)
         $criteria = new TCriteria();
         $criteria->add(new TFilter('instance_id', '=', MinecraftServer::INSTANCE_ID));
+        $criteria->add(new TFilter('excluido_em', 'IS', NULL));
         $this->setCriteria($criteria);
 
         // atualiza status/tamanho dos backups ainda pendentes (comandos SSM em curso)
@@ -66,14 +68,23 @@ class MinecraftBackupList extends TPage
         $this->datagrid->width = '100%';
         $this->datagrid->disableDefaultClick();
 
-        $col_nome    = new TDataGridColumn('nome',          'Arquivo',  'left',   '40%');
-        $col_data    = new TDataGridColumn('iniciado_em',   'Data',     'center', '22%');
-        $col_tam     = new TDataGridColumn('tamanho_bytes', 'Tamanho',  'right',  '16%');
-        $col_status  = new TDataGridColumn('status',        'Status',   'center', '22%');
+        $col_nome    = new TDataGridColumn('nome',          'Arquivo',  'left',   '32%');
+        $col_origem  = new TDataGridColumn('automatico',    'Origem',   'center', '14%');
+        $col_data    = new TDataGridColumn('iniciado_em',   'Data',     'center', '20%');
+        $col_tam     = new TDataGridColumn('tamanho_bytes', 'Tamanho',  'right',  '14%');
+        $col_status  = new TDataGridColumn('status',        'Status',   'center', '20%');
 
         $col_data->setTransformer(function($value) {
             $ts = strtotime((string) $value);
             return $ts ? date('d/m/Y H:i', $ts) : htmlspecialchars((string) $value);
+        });
+
+        $col_origem->setTransformer(function($value) {
+            if ($value)
+            {
+                return '<span style="display:inline-flex; align-items:center; gap:6px; color:#478fca; font-weight:600;"><i class="fa-solid fa-robot"></i> Automático</span>';
+            }
+            return '<span style="display:inline-flex; align-items:center; gap:6px; color:#6c757d;"><i class="fa-solid fa-hand-pointer"></i> Manual</span>';
         });
 
         $col_tam->setTransformer(function($value) {
@@ -101,6 +112,7 @@ class MinecraftBackupList extends TPage
         $col_tam->setAction(new TAction([$this, 'onReload']),     ['order' => 'tamanho_bytes']);
 
         $this->datagrid->addColumn($col_nome);
+        $this->datagrid->addColumn($col_origem);
         $this->datagrid->addColumn($col_data);
         $this->datagrid->addColumn($col_tam);
         $this->datagrid->addColumn($col_status);
@@ -186,7 +198,8 @@ class MinecraftBackupList extends TPage
     }
 
     /**
-     * Remove o objeto do S3 e apaga o registro do histórico.
+     * Remove o objeto do S3 e marca o registro como excluído (soft delete).
+     * O registro é mantido para que o backup automático "lembre" que houve backup.
      */
     public static function onDeleteConfirmed($param)
     {
@@ -205,7 +218,9 @@ class MinecraftBackupList extends TPage
                 }
             }
 
-            $backup->delete();
+            // soft delete: mantém a linha, apenas marca a data de exclusão
+            $backup->excluido_em = date('Y-m-d H:i:s');
+            $backup->store();
             TTransaction::close();
 
             $pos_action = new TAction([__CLASS__, 'onReload']);

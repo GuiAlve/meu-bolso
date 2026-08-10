@@ -33,6 +33,7 @@ profile configurado em `MinecraftServer::AWS_PROFILE`.
 | `app/model/Financas/MinecraftInstancia.php` | Model da configuração da instância. |
 | `app/model/Financas/MinecraftBackup.php` | Model do histórico de backups. |
 | `app/service/jobs/MinecraftBackupJob.php` | Job agendável (Adianti → Agendamentos) que chama o backup automático. |
+| `app/service/jobs/MinecraftBackupCleanupJob.php` | Job agendável da limpeza de retenção (remove backups antigos). |
 
 ### Constantes relevantes (`MinecraftServer`)
 
@@ -41,6 +42,7 @@ profile configurado em `MinecraftServer::AWS_PROFILE`.
 | `INSTANCE_ID` | ID da instância EC2 do Minecraft. |
 | `AWS_PROFILE` | Profile do AWS CLI usado pela VM do sistema. |
 | `BACKUP_MIN_UPTIME` | Tempo mínimo (segundos) de instância online para o backup automático e intervalo mínimo entre backups. Padrão `7200` (2h). |
+| `BACKUP_RETENTION_DAYS` | Prazo de retenção (dias). A limpeza remove backups mais antigos que isso, preservando o mais recente. Padrão `7`. |
 
 ## Banco de dados
 
@@ -66,17 +68,21 @@ Migração: `app/database/minecraft_instancia_alter_backup.sql`.
 | `s3_key` | Caminho completo no S3 (`s3://bucket/prefixo/arquivo`). |
 | `tamanho_bytes` | Tamanho do arquivo no S3, em bytes. |
 | `status` | `pendente` \| `sucesso` \| `erro`. |
+| `automatico` | `0` = manual, `1` = disparado pelo job automático. |
 | `mensagem` | Saída/erro do comando. |
 | `iniciado_em` / `concluido_em` | Datas. |
+| `excluido_em` | Soft delete: data em que o backup foi excluído (nulo = ativo). |
 | `usuario_id` | Usuário que disparou (nulo quando automático). |
 
 Criação: `app/database/minecraft_backup.sql`.
 Migração (nome/tamanho): `app/database/minecraft_backup_alter_nome_tamanho.sql`.
+Migração (origem/soft delete): `app/database/minecraft_backup_alter_soft_delete.sql`.
 
 ```bash
 mysql bolso < app/database/minecraft_instancia_alter_backup.sql
 mysql bolso < app/database/minecraft_backup.sql
 mysql bolso < app/database/minecraft_backup_alter_nome_tamanho.sql
+mysql bolso < app/database/minecraft_backup_alter_soft_delete.sql
 ```
 
 ## Permissões AWS (IAM)
@@ -215,14 +221,44 @@ Também é possível disparar um backup imediato por linha de comando:
 php cmd.php "class=MinecraftServer&method=onBackup"
 ```
 
+### Origem (manual × automático)
+
+A datagrid mostra a coluna **Origem**: *Automático* (disparado pelo job) ou
+*Manual* (botão/CLI), conforme o campo `automatico` do registro.
+
+### Limpeza automática (retenção)
+
+Para não acumular arquivos no S3, o job `MinecraftBackupCleanupJob::run()` chama
+`MinecraftServer::onCleanupBackups()`, que exclui (soft delete + remoção do S3)
+todos os backups mais antigos que `BACKUP_RETENTION_DAYS` (7 dias), **preservando
+sempre o mais recente** — assim nunca se fica sem nenhum backup, mesmo que o único
+existente já seja antigo.
+
+**Configurar via agendador do Adianti:**
+
+1. **Administração → Agendamentos** → **Novo**.
+2. **Método**: `MinecraftBackupCleanupJob::run`.
+3. **Tipo**: *Uma vez por dia* (defina hora/minuto).
+4. **Ativo**: Sim → Salvar.
+
+Também disponível por linha de comando:
+
+```bash
+php cmd.php "class=MinecraftServer&method=onCleanupBackups"
+```
+
 ### Baixar e excluir
 
 Na tela **Backup**, cada linha concluída oferece:
 
 - **Baixar**: gera uma URL pré-assinada do S3 (`aws s3 presign`, expira em ~5 min)
   e abre o download. Requer `s3:GetObject` no usuário do sistema.
-- **Excluir**: remove o objeto do S3 (`aws s3 rm`) **e** o registro. Se a remoção
-  no S3 falhar, o registro é preservado (evita órfão). Requer `s3:DeleteObject`.
+- **Excluir** (*soft delete*): remove o objeto do S3 (`aws s3 rm`) e **marca** o
+  registro como excluído (`excluido_em`), mantendo a linha no banco. A tela e a
+  reconciliação ignoram registros excluídos, mas o **backup automático continua
+  contando-os** na sua decisão — assim, excluir um backup recente não faz o job
+  refazer um imediatamente. Se a remoção no S3 falhar, o registro é preservado
+  (evita órfão). Requer `s3:DeleteObject`.
 
 ## Solução de problemas
 

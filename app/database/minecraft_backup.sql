@@ -9,9 +9,11 @@ CREATE TABLE IF NOT EXISTS `minecraft_backup` (
     `s3_key`         VARCHAR(512) NULL,           -- caminho completo do arquivo no S3 (s3://bucket/prefixo/arquivo)
     `tamanho_bytes`  BIGINT       NULL,           -- tamanho do arquivo no S3, em bytes
     `status`         VARCHAR(20)  NOT NULL DEFAULT 'pendente', -- pendente|sucesso|erro
+    `automatico`     TINYINT(1)   NOT NULL DEFAULT 0, -- 0 = manual, 1 = disparado pelo job automático
     `mensagem`       TEXT         NULL,           -- saída/erro do comando (quando concluído)
     `iniciado_em`    DATETIME     NOT NULL,
     `concluido_em`   DATETIME     NULL,
+    `excluido_em`    DATETIME     NULL,           -- soft delete: preenchido quando o backup é excluído
     `usuario_id`     INT          NULL,
     PRIMARY KEY (`id`),
     KEY `idx_mcbackup_instance` (`instance_id`),

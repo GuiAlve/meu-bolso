@@ -24,9 +24,11 @@ class MinecraftBackup extends TRecord
         parent::addAttribute('s3_key');
         parent::addAttribute('tamanho_bytes');
         parent::addAttribute('status');
+        parent::addAttribute('automatico');
         parent::addAttribute('mensagem');
         parent::addAttribute('iniciado_em');
         parent::addAttribute('concluido_em');
+        parent::addAttribute('excluido_em');
         parent::addAttribute('usuario_id');
     }
 }

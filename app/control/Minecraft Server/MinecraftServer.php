@@ -34,6 +34,10 @@ class MinecraftServer extends TPage
     // (segundos) e respeitando o mesmo intervalo mínimo entre backups. 2h = 7200s.
     const BACKUP_MIN_UPTIME = 7200;
 
+    // Retenção: a limpeza remove backups mais antigos que este prazo (dias),
+    // preservando sempre o mais recente (para nunca ficar sem nenhum).
+    const BACKUP_RETENTION_DAYS = 7;
+
     protected $form;
     protected $datagrid;
     protected $controlForm;
@@ -791,6 +795,7 @@ class MinecraftServer extends TPage
 
             $criteria = new TCriteria();
             $criteria->add(new TFilter('instance_id', '=', self::INSTANCE_ID));
+            $criteria->add(new TFilter('excluido_em', 'IS', NULL));
             $criteria->setProperty('order', 'iniciado_em');
             $criteria->setProperty('direction', 'desc');
             $criteria->setProperty('limit', 1);
@@ -872,8 +877,9 @@ class MinecraftServer extends TPage
      */
     public static function onBackup($param = null)
     {
-        $isCli  = (php_sapi_name() === 'cli');
-        $origin = self::resolveOrigin($param);
+        $isCli      = (php_sapi_name() === 'cli');
+        $origin     = self::resolveOrigin($param);
+        $automatico = (is_array($param) && !empty($param['auto'])) ? 1 : 0;
 
         try
         {
@@ -947,6 +953,7 @@ class MinecraftServer extends TPage
             $backup->nome        = $nome;
             $backup->s3_key      = $destino;
             $backup->status      = 'pendente';
+            $backup->automatico  = $automatico;
             $backup->iniciado_em = date('Y-m-d H:i:s');
             $backup->usuario_id  = TSession::getValue('userid');
             $backup->store();
@@ -1023,7 +1030,9 @@ class MinecraftServer extends TPage
             $sessoes = (new TRepository('MinecraftSessao'))->load($critS);
             $sessao  = $sessoes[0] ?? null;
 
-            // último backup que não falhou (pendente ou sucesso)
+            // último backup que não falhou (pendente ou sucesso). Inclui de propósito
+            // os excluídos (soft delete): o job "lembra" que houve backup mesmo após
+            // o arquivo ser removido do S3, evitando refazer logo em seguida.
             $critB = new TCriteria();
             $critB->add(new TFilter('instance_id', '=', self::INSTANCE_ID));
             $critB->add(new TFilter('status', '!=', 'erro'));
@@ -1062,6 +1071,83 @@ class MinecraftServer extends TPage
             // 4. condições satisfeitas: dispara o backup (reaproveita onBackup)
             $log('Disparando backup automático (online há ' . floor($uptime / 3600) . 'h).');
             self::onBackup(['auto' => '1']);
+        }
+        catch (Exception $e)
+        {
+            TTransaction::rollbackAll();
+            $log('Erro: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Limpeza de retenção: exclui (soft delete + remoção do S3) todos os backups
+     * mais antigos que BACKUP_RETENTION_DAYS, preservando sempre o mais recente
+     * (para nunca ficar sem nenhum backup).
+     *
+     * Uso por cron:
+     *   php cmd.php "class=MinecraftServer&method=onCleanupBackups"
+     */
+    public static function onCleanupBackups($param = null)
+    {
+        $isCli = (php_sapi_name() === 'cli');
+        $log   = function($m) use ($isCli) { if ($isCli) { echo $m . "\n"; } };
+
+        try
+        {
+            // carrega os backups ativos (não excluídos), do mais novo para o mais antigo
+            TTransaction::open(self::DATABASE);
+
+            $criteria = new TCriteria();
+            $criteria->add(new TFilter('instance_id', '=', self::INSTANCE_ID));
+            $criteria->add(new TFilter('excluido_em', 'IS', NULL));
+            $criteria->setProperty('order', 'iniciado_em');
+            $criteria->setProperty('direction', 'desc');
+
+            $backups = (new TRepository('MinecraftBackup'))->load($criteria);
+
+            TTransaction::close();
+
+            if (count($backups) <= 1)
+            {
+                $log('Nada a limpar (há no máximo 1 backup).');
+                return;
+            }
+
+            $limite    = time() - (self::BACKUP_RETENTION_DAYS * 86400);
+            $removidos = 0;
+
+            // índice 0 = mais recente: sempre preservado. Avalia os demais.
+            for ($i = 1; $i < count($backups); $i++)
+            {
+                $b = $backups[$i];
+
+                // ainda dentro do prazo de retenção: mantém
+                if (strtotime($b->iniciado_em) >= $limite)
+                {
+                    continue;
+                }
+
+                // remove o arquivo do S3 (se houver); em caso de falha, não marca
+                // como excluído — tenta de novo na próxima execução
+                if (!empty($b->s3_key))
+                {
+                    $erro = self::deleteS3Object($b->s3_key);
+                    if ($erro !== null)
+                    {
+                        $log('Falha ao remover ' . $b->s3_key . ': ' . $erro);
+                        continue;
+                    }
+                }
+
+                TTransaction::open(self::DATABASE);
+                $b->excluido_em = date('Y-m-d H:i:s');
+                $b->store();
+                TTransaction::close();
+
+                $removidos++;
+            }
+
+            $log("Limpeza concluída: {$removidos} backup(s) antigo(s) removido(s).");
         }
         catch (Exception $e)
         {
@@ -1125,6 +1211,7 @@ class MinecraftServer extends TPage
             $criteria = new TCriteria();
             $criteria->add(new TFilter('instance_id', '=', self::INSTANCE_ID));
             $criteria->add(new TFilter('status', '=', 'pendente'));
+            $criteria->add(new TFilter('excluido_em', 'IS', NULL));
 
             $repo      = new TRepository('MinecraftBackup');
             $pendentes = $repo->load($criteria);
