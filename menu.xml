@@ -57,7 +57,7 @@
                   <icon>fas:server fa-fw green</icon>
                   <action>MinecraftServer</action>
               </menuitem>
-              <menuitem label='Estatísticas'>
+              <menuitem label='Ranking e Estatísticas'>
                   <icon>fas:chart-simple fa-fw green</icon>
                   <action>MinecraftEstatisticas</action>
               </menuitem>
