@@ -68,6 +68,12 @@ class MinecraftEstatisticas extends TPage
             $panel->add($this->buildPlayerDetail($selected, $stats, $players));
         }
 
+        // painel de ranking (destaques entre os jogadores), acima das estatísticas
+        if (!empty($players))
+        {
+            $vbox->add($this->buildRanking($players, $stats));
+        }
+
         $vbox->add($panel);
         parent::add($vbox);
     }
@@ -136,6 +142,285 @@ class MinecraftEstatisticas extends TPage
         $wrap->add(self::summaryCard('fa-skull', '#dc3545', 'Mobs mortos', number_format($killed, 0, ',', '.')));
 
         return $wrap;
+    }
+
+    /**
+     * Painel "Ranking": destaca o líder de cada categoria com um título criativo.
+     */
+    private function buildRanking($players, $stats)
+    {
+        // mapa uuid => nome
+        $nomes = [];
+        foreach ($players as $p)
+        {
+            $nomes[$p->uuid] = $p->nome;
+        }
+
+        // métricas por jogador
+        $mined = []; $killed = []; $walked = []; $deaths = []; $playtime = [];
+        $killedBy = []; $aviate = []; $fall = []; $crafted = []; $bred = []; $broken = [];
+        foreach ($stats as $uuid => $cats)
+        {
+            $ores = 0;
+            foreach (($cats['minecraft:mined'] ?? []) as $chave => $valor)
+            {
+                if (self::isOre($chave))
+                {
+                    $ores += $valor;
+                }
+            }
+
+            $mined[$uuid]    = $ores;
+            $killed[$uuid]   = array_sum($cats['minecraft:killed'] ?? []);
+            $walked[$uuid]   = $cats['minecraft:custom']['minecraft:walk_one_cm'] ?? 0;
+            $deaths[$uuid]   = $cats['minecraft:custom']['minecraft:deaths']      ?? 0;
+            $playtime[$uuid] = $cats['minecraft:custom']['minecraft:play_time']   ?? 0;
+
+            $killedBy[$uuid] = array_sum($cats['minecraft:killed_by'] ?? []);
+            $crafted[$uuid]  = array_sum($cats['minecraft:crafted']   ?? []);
+            $broken[$uuid]   = array_sum($cats['minecraft:broken']    ?? []);
+            $aviate[$uuid]   = $cats['minecraft:custom']['minecraft:aviate_one_cm'] ?? 0;
+            $fall[$uuid]     = $cats['minecraft:custom']['minecraft:fall_one_cm']   ?? 0;
+            $bred[$uuid]     = $cats['minecraft:custom']['minecraft:animals_bred']  ?? 0;
+        }
+
+        $topMined    = self::argmax($mined);
+        $topKilled   = self::argmax($killed);
+        $topWalked   = self::argmax($walked);
+        $topKilledBy = self::argmax($killedBy);
+        $topAviate   = self::argmax($aviate);
+        $topFall     = self::argmax($fall);
+        $topPlaytime = self::argmax($playtime);
+        $topCrafted  = self::argmax($crafted);
+        $topBred     = self::argmax($bred);
+        $topBroken   = self::argmax($broken);
+
+        // "morreu menos": entre quem realmente jogou (playtime > 0), o menor nº de mortes
+        $topSurvivor = null;
+        $menosMortes = null;
+        foreach ($playtime as $uuid => $pt)
+        {
+            if ($pt <= 0)
+            {
+                continue;
+            }
+            $d = $deaths[$uuid] ?? 0;
+            if ($menosMortes === null || $d < $menosMortes)
+            {
+                $menosMortes = $d;
+                $topSurvivor = $uuid;
+            }
+        }
+
+        // linha de destaque: os rankings mais interessantes, em cards maiores (3 por linha)
+        $destaque = new TElement('div');
+        $destaque->style = 'display:flex; flex-wrap:wrap; gap:16px; margin-bottom:16px;';
+
+        $destaque->add(self::rankingCard(
+            'fa-gem', '#8a6d3b', 'Barão dos Minérios', 'Mais minérios minerados',
+            $topMined ? ($nomes[$topMined] ?? '—') : null,
+            $topMined ? number_format($mined[$topMined], 0, ',', '.') . ' minérios' : null
+        ));
+
+        $destaque->add(self::rankingCard(
+            'fa-skull', '#dc3545', 'Carrasco dos Mobs', 'Mais mobs eliminados',
+            $topKilled ? ($nomes[$topKilled] ?? '—') : null,
+            $topKilled ? number_format($killed[$topKilled], 0, ',', '.') . ' mobs' : null
+        ));
+
+        $destaque->add(self::rankingCard(
+            'fa-gamepad', '#a069c3', 'Viciado Oficial', 'Mais tempo jogado',
+            $topPlaytime ? ($nomes[$topPlaytime] ?? '—') : null,
+            $topPlaytime ? self::formatTicks($playtime[$topPlaytime]) : null
+        ));
+
+        // demais rankings, em grade consistente (4 por linha)
+        $wrap = new TElement('div');
+        $wrap->style = 'display:flex; flex-wrap:wrap; gap:16px;';
+
+        $wrap->add(self::rankingCard(
+            'fa-shield-heart', '#28a745', 'O Intocável', 'Menos mortes (entre quem jogou)',
+            $topSurvivor ? ($nomes[$topSurvivor] ?? '—') : null,
+            $topSurvivor !== null ? number_format($menosMortes, 0, ',', '.') . ' mortes' : null
+        ));
+
+        $wrap->add(self::rankingCard(
+            'fa-person-walking', '#478fca', 'Pé-de-Vento', 'Maior distância percorrida',
+            $topWalked ? ($nomes[$topWalked] ?? '—') : null,
+            $topWalked ? number_format($walked[$topWalked] / 100000, 1, ',', '.') . ' km' : null
+        ));
+
+        $wrap->add(self::rankingCard(
+            'fa-drumstick-bite', '#e07b39', 'Saboroso', 'Mais vezes devorado por mobs',
+            $topKilledBy ? ($nomes[$topKilledBy] ?? '—') : null,
+            $topKilledBy ? number_format($killedBy[$topKilledBy], 0, ',', '.') . ' vezes' : null
+        ));
+
+        $wrap->add(self::rankingCard(
+            'fa-feather', '#6f9fd8', 'Ícaro', 'Maior distância de elytra',
+            $topAviate ? ($nomes[$topAviate] ?? '—') : null,
+            $topAviate ? number_format($aviate[$topAviate] / 100000, 1, ',', '.') . ' km' : null
+        ));
+
+        $wrap->add(self::rankingCard(
+            'fa-weight-hanging', '#6c757d', 'Pé de Chumbo', 'Maior queda acumulada',
+            $topFall ? ($nomes[$topFall] ?? '—') : null,
+            $topFall ? number_format($fall[$topFall] / 100, 0, ',', '.') . ' blocos' : null
+        ));
+
+        $wrap->add(self::rankingCard(
+            'fa-hammer', '#c08a2e', 'Artesão', 'Mais itens fabricados',
+            $topCrafted ? ($nomes[$topCrafted] ?? '—') : null,
+            $topCrafted ? number_format($crafted[$topCrafted], 0, ',', '.') . ' itens' : null
+        ));
+
+        $wrap->add(self::rankingCard(
+            'fa-heart', '#e83e8c', 'Cupido', 'Mais animais reproduzidos',
+            $topBred ? ($nomes[$topBred] ?? '—') : null,
+            $topBred ? number_format($bred[$topBred], 0, ',', '.') . ' animais' : null
+        ));
+
+        $wrap->add(self::rankingCard(
+            'fa-bug', '#795548', 'Cupim de Ferro', 'Mais ferramentas quebradas',
+            $topBroken ? ($nomes[$topBroken] ?? '—') : null,
+            $topBroken ? number_format($broken[$topBroken], 0, ',', '.') . ' ferramentas' : null
+        ));
+
+        // pódio geral: quem acumulou mais categorias vencidas
+        $titulos = [];
+        foreach ([$topMined, $topKilled, $topWalked, $topSurvivor, $topKilledBy, $topAviate, $topFall, $topPlaytime, $topCrafted, $topBred, $topBroken] as $u)
+        {
+            if ($u)
+            {
+                $titulos[$u] = ($titulos[$u] ?? 0) + 1;
+            }
+        }
+        arsort($titulos);
+
+        $ranking = [];
+        foreach ($titulos as $uuid => $qtd)
+        {
+            $ranking[] = ['nome' => $nomes[$uuid] ?? '—', 'qtd' => $qtd];
+        }
+
+        $panel = new TPanelGroup('<i class="fa-solid fa-trophy" style="margin-right:8px; color:#e0a800;"></i><b style="font-size:18px;">Ranking</b>');
+
+        // o pódio só aparece quando há pelo menos um vencedor
+        if (!empty($ranking))
+        {
+            $cap = new TElement('div');
+            $cap->style = 'text-align:center; font-size:12px; color:#888; text-transform:uppercase; letter-spacing:.5px; margin-bottom:10px;';
+            $cap->add('Pódio — mais categorias vencidas');
+
+            $panel->add($cap);
+            $panel->add(self::buildPodium($ranking));
+        }
+
+        $panel->add($destaque);
+        $panel->add($wrap);
+        $panel->getBody()->style = 'overflow-x:auto;';
+
+        return $panel;
+    }
+
+    /**
+     * Renderiza um card de ranking: título criativo + jogador vencedor + valor.
+     */
+    private static function rankingCard($icon, $color, $titulo, $descricao, $nome, $valor)
+    {
+        $card = new TElement('div');
+        $card->style = 'flex:1; min-width:240px; padding:18px 20px; border-radius:8px; background:#f8f9fa; border:1px solid #e3e6ea; display:flex; align-items:center; gap:16px;';
+
+        $iconBox = new TElement('div');
+        $iconBox->style = "width:52px; height:52px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:{$color}1a; color:{$color}; font-size:24px; flex-shrink:0;";
+        $iconBox->add("<i class=\"fa-solid {$icon}\"></i>");
+
+        $textBox = new TElement('div');
+        $textBox->add('<div style="font-size:12px; color:' . $color . '; text-transform:uppercase; letter-spacing:.5px; font-weight:700;">' . htmlspecialchars($titulo) . '</div>');
+        $textBox->add('<div style="font-size:20px; font-weight:700; color:#333;">' . htmlspecialchars($nome ?: 'Ninguém ainda') . '</div>');
+        if (!empty($valor))
+        {
+            $textBox->add('<div style="font-size:13px; color:#5b8731; font-weight:600;">' . htmlspecialchars($valor) . '</div>');
+        }
+        $textBox->add('<div style="font-size:11px; color:#aaa;">' . htmlspecialchars($descricao) . '</div>');
+
+        $card->add($iconBox);
+        $card->add($textBox);
+
+        return $card;
+    }
+
+    /**
+     * Monta o pódio (1º/2º/3º) a partir do ranking de categorias vencidas.
+     * Espera $ranking já ordenado (desc) como lista de ['nome' => ..., 'qtd' => ...].
+     */
+    private static function buildPodium(array $ranking)
+    {
+        $wrap = new TElement('div');
+        $wrap->style = 'display:flex; align-items:flex-end; justify-content:center; gap:12px; margin-bottom:22px; flex-wrap:wrap;';
+
+        // config por colocação: [cor, altura do pedestal, medalha]
+        $cfg = [
+            0 => ['#e0a800', 150, '🥇'],
+            1 => ['#adb5bd', 110, '🥈'],
+            2 => ['#cd7f32', 85,  '🥉'],
+        ];
+
+        // ordem visual: 2º à esquerda, 1º ao centro, 3º à direita
+        foreach ([1, 0, 2] as $idx)
+        {
+            if (!isset($ranking[$idx]))
+            {
+                continue;
+            }
+
+            [$bg, $altura, $medalha] = $cfg[$idx];
+            $wrap->add(self::podiumColumn($idx + 1, $ranking[$idx]['nome'], $ranking[$idx]['qtd'], $bg, $altura, $medalha));
+        }
+
+        return $wrap;
+    }
+
+    /**
+     * Renderiza uma coluna do pódio (medalha + nome + nº de títulos + pedestal).
+     */
+    private static function podiumColumn($pos, $nome, $qtd, $bg, $altura, $medalha)
+    {
+        $qtdTxt = $qtd . ' ' . ($qtd == 1 ? 'título' : 'títulos');
+
+        $col = new TElement('div');
+        $col->style = 'display:flex; flex-direction:column; align-items:center; width:150px;';
+
+        $col->add('<div style="font-size:30px; line-height:1;">' . $medalha . '</div>');
+        $col->add('<div style="font-size:16px; font-weight:700; color:#333; margin:6px 0 2px; text-align:center; max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' . htmlspecialchars($nome) . '</div>');
+        $col->add('<div style="font-size:12px; color:#888; margin-bottom:8px;">' . htmlspecialchars($qtdTxt) . '</div>');
+        $col->add('<div style="width:100%; height:' . $altura . 'px; background:' . $bg . '; border-radius:8px 8px 0 0; display:flex; align-items:flex-start; justify-content:center; padding-top:10px; color:#fff; font-size:32px; font-weight:800; box-shadow:inset 0 -4px rgba(0,0,0,.10);">' . (int) $pos . '</div>');
+
+        return $col;
+    }
+
+    /**
+     * Retorna o uuid com o maior valor (> 0) do mapa, ou null se todos forem zero.
+     */
+    private static function argmax(array $map)
+    {
+        $melhorUuid = null;
+        $melhorVal  = null;
+
+        foreach ($map as $uuid => $val)
+        {
+            if ($val <= 0)
+            {
+                continue;
+            }
+            if ($melhorVal === null || $val > $melhorVal)
+            {
+                $melhorVal  = $val;
+                $melhorUuid = $uuid;
+            }
+        }
+
+        return $melhorUuid;
     }
 
     /**
