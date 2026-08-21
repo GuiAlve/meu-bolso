@@ -36,9 +36,8 @@ class MinecraftBackupList extends TPage
         $criteria->add(new TFilter('excluido_em', 'IS', NULL));
         $this->setCriteria($criteria);
 
-        // atualiza status/tamanho dos backups ainda pendentes (comandos SSM em curso)
-        MinecraftServer::reconcileBackups();
-
+        // O status/tamanho dos backups pendentes é atualizado pelo job
+        // MinecraftBackupJob (ver MinecraftServer::reconcile), não no load da tela.
         $this->buildDatagrid();
 
         $this->pageNavigation = new TPageNavigation();

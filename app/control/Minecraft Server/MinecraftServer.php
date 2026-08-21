@@ -172,13 +172,10 @@ class MinecraftServer extends TPage
         $this->controlForm = new BootstrapFormBuilder('form_ec2_start');
         $this->controlForm->setFormTitle('<i class="fa-solid fa-cube" style="color:#5b8731"></i>&nbsp; Servidor Minecraft');
 
+        // Apenas leitura do estado para exibição. A reconciliação de sessões e de
+        // backups pendentes NÃO roda aqui (evita segurar a página em chamadas AWS):
+        // é feita pelo job MinecraftBackupJob (ver MinecraftServer::reconcile).
         $status = self::getInstanceStatus(self::INSTANCE_ID);
-
-        // check de status: se a instância está desligada, não pode haver sessão "Em andamento"
-        self::reconcileSessions($status);
-
-        // atualiza o status dos backups pendentes (comandos SSM em andamento)
-        self::reconcileBackups();
 
         $badge  = self::getStatusBadge($status['state']);
 
@@ -592,6 +589,30 @@ class MinecraftServer extends TPage
     }
 
     /**
+     * Ponto único de reconciliação com a AWS: sincroniza as sessões com o estado
+     * real da instância e atualiza os backups pendentes (comandos SSM em curso).
+     *
+     * Antes isso rodava no carregamento de cada tela do Minecraft, segurando a
+     * página em chamadas AWS. Agora é chamado apenas pelo job MinecraftBackupJob
+     * (ver onAutoBackup), que roda a cada poucos minutos por cron.
+     *
+     * @param array|null $status Estado já lido (opcional). Se ausente, consulta a AWS.
+     * @return array O estado da instância usado na reconciliação.
+     */
+    public static function reconcile($status = null)
+    {
+        if ($status === null)
+        {
+            $status = self::getInstanceStatus(self::INSTANCE_ID);
+        }
+
+        self::reconcileSessions($status);
+        self::reconcileBackups();
+
+        return $status;
+    }
+
+    /**
      * Reconcilia as sessões com o estado real da instância:
      *  - desligada  => fecha sessões que ficaram "Em andamento";
      *  - ligada     => se não houver sessão aberta (ex.: ligada fora do app),
@@ -710,7 +731,7 @@ class MinecraftServer extends TPage
         try
         {
             $command = sprintf(
-                'aws ec2 start-instances --instance-ids %s --profile %s 2>&1',
+                'aws ec2 start-instances --instance-ids %s --profile %s --output json 2>&1',
                 escapeshellarg(self::INSTANCE_ID),
                 escapeshellarg(self::AWS_PROFILE)
             );
@@ -740,7 +761,7 @@ class MinecraftServer extends TPage
         try
         {
             $command = sprintf(
-                'aws ec2 stop-instances --instance-ids %s --profile %s 2>&1',
+                'aws ec2 stop-instances --instance-ids %s --profile %s --output json 2>&1',
                 escapeshellarg(self::INSTANCE_ID),
                 escapeshellarg(self::AWS_PROFILE)
             );
@@ -1004,18 +1025,18 @@ class MinecraftServer extends TPage
         $isCli = (php_sapi_name() === 'cli');
         $log   = function($m) use ($isCli) { if ($isCli) { echo $m . "\n"; } };
 
-        // 1. a instância precisa estar ligada
-        $status = self::getInstanceStatus(self::INSTANCE_ID);
+        // 1. lê o estado real e reconcilia sessões + backups pendentes. Isso roda
+        // em QUALQUER estado (inclusive desligada, para fechar sessões órfãs), já
+        // que as telas não reconciliam mais no load.
+        $status = self::reconcile();
         $state  = $status['state'] ?? '';
 
+        // a partir daqui, o backup em si só faz sentido com a instância ligada
         if ($state !== 'running')
         {
             $log('Instância não está ligada (estado: ' . $state . '). Nada a fazer.');
             return;
         }
-
-        // garante que exista uma sessão aberta coerente com o estado real
-        self::reconcileSessions($status);
 
         try
         {

@@ -183,8 +183,10 @@ Tela **Minecraft → Server → Configurar instância**:
 
 - **Minecraft → Backup** (ou botão no card do **Server**) → **Fazer backup**.
 - O botão só funciona com a **instância ligada** (o SSM exige o agente ativo).
-- O backup entra como `pendente`; o status/tamanho é atualizado ao (re)abrir a
-  tela, quando `reconcileBackups()` consulta o SSM e o S3.
+- O backup entra como `pendente`; o status/tamanho é atualizado pelo job
+  `MinecraftBackupJob` (via `MinecraftServer::reconcile()`, a cada poucos minutos),
+  que consulta o SSM e o S3. As telas **não** reconciliam mais no carregamento,
+  para não segurar a página em chamadas AWS.
 
 ### Backup automático (baseado no tempo de sessão)
 
@@ -266,7 +268,7 @@ Na tela **Backup**, cada linha concluída oferece:
 |---|---|
 | `aws: not found` na saída do SSM | AWS CLI não instalado na EC2, ou fora do PATH do SSM. Instale em `/usr/local/bin`. |
 | `Exec format error` ao instalar o CLI | Build de arquitetura errada; use `aarch64` em instâncias ARM/Graviton. |
-| Backup fica `pendente` para sempre | Abra a tela de Backup para reconciliar; verifique `ssm:GetCommandInvocation`. |
+| Backup fica `pendente` para sempre | Confirme que o job `MinecraftBackupJob` está agendado e rodando (é ele que reconcilia); verifique `ssm:GetCommandInvocation`. |
 | "O servidor precisa estar ligado" | O SSM só executa com a instância `running`. |
 | Download falha ao gerar link | Falta `s3:GetObject` no usuário do sistema. |
 | Excluir falha na parte do S3 | Falta `s3:DeleteObject` no usuário do sistema. |
