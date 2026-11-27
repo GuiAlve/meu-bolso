@@ -42,6 +42,7 @@ class DespesaRecorrenteService
             $despesa->descricao    = $modelo->descricao;
             $despesa->banco_id     = $modelo->banco_id;
             $despesa->usuario_id   = $modelo->usuario_id;
+            $despesa->recorrente_id = $modelo->id;
             $despesa->data_hora    = $dataLancamento;
 
             $despesa->store();

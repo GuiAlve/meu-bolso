@@ -26,6 +26,7 @@ class Despesa extends TRecord
         parent::addAttribute('parcela');
         parent::addAttribute('parcelamento_registro');
         parent::addAttribute('usuario_id');
+        parent::addAttribute('recorrente_id');
         parent::addAttribute('created_at');
         parent::addAttribute('updated_at');
     }

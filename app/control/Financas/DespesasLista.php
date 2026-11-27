@@ -34,7 +34,7 @@ class DespesasLista extends TPage
                 $valor = preg_replace("/[^0-9]/", "", $valor);
                 return (int) $valor;
             }
-        ); 
+        );
 
         $filtros = TSession::getValue(__CLASS__.'_filter_data');
         if (empty($filtros->filtro_mes) AND empty($filtros->filtro_ano)) {
@@ -61,6 +61,13 @@ class DespesasLista extends TPage
         $col_descricao = new TDataGridColumn('descricao', 'Descrição', 'center');
         $col_conta     = new TDataGridColumn('banco->nome', 'Conta', 'center');
 
+        // Rótulos usados nas visualizações alternativas (CSS content: attr(data-label))
+        $col_valor->setDataProperty('data-label', 'Valor');
+        $col_categoria->setDataProperty('data-label', 'Categoria');
+        $col_descricao->setDataProperty('data-label', 'Descrição');
+        $col_conta->setDataProperty('data-label', 'Conta');
+        $col_data->setDataProperty('data-label', 'Data');
+
         $col_valor->setAction(new TAction([$this, 'onReload']), ['order' => 'valor']);
         $col_categoria->setAction(new TAction([$this, 'onReload']), ['order' => 'categoria->nome']);
         $col_data->setAction(new TAction([$this, 'onReload']), ['order' => 'data_hora']);
@@ -79,16 +86,39 @@ class DespesasLista extends TPage
             return $dt;
         });
 
+        // Marca lançamentos automáticos (despesas recorrentes)
+        $col_descricao->setTransformer(function($value, $object) {
+            $descricao = htmlspecialchars((string) $value, ENT_QUOTES);
+
+            if ($object && !empty($object->recorrente_id)) {
+                $badge = "<span title='Lançamento automático (despesa recorrente)' style='
+                    margin-left: 6px;
+                    background-color: #6f42c1;
+                    color: #fff;
+                    padding: 2px 8px;
+                    border-radius: 12px;
+                    font-size: 0.75em;
+                    font-weight: 600;
+                    display: inline-block;
+                    vertical-align: middle;
+                '><i class='fas fa-sync-alt' style='margin-right: 4px;'></i>Automático</span>";
+
+                return $descricao . $badge;
+            }
+
+            return $descricao;
+        });
+
         $col_categoria->setTransformer(function($value) {
             if (!$value) {
                 return '';
             }
 
             $categoria = new Categoria($value);
-        
+
             $bgcolor = $categoria->cor ?? '#999999'; // cor padrão caso não tenha
             $color = '#fff'; // texto branco para contraste
-        
+
             $categoriaNome = htmlspecialchars($categoria->nome, ENT_QUOTES);
             return "<span style='
                 background-color: {$bgcolor};
@@ -105,7 +135,6 @@ class DespesasLista extends TPage
 
         $col_valor->setTotalFunction( function($values) {
             return $soma = array_sum((array) $values);
-            return "<span style='color:rgb(202, 45, 45); font-weight: bold;'>$formatado</span>";
         });
 
         $col_conta->setTotalFunction( function($value) {
@@ -118,13 +147,6 @@ class DespesasLista extends TPage
         $action2 = new TDataGridAction([$this, 'onDelete'], ['key' => '{id}']);
         $this->datagrid->addAction($action2, 'Excluir', 'far:trash-alt red');
 
-        /*
-        $col_conta->enableAutoHide(500);
-        $col_data->enableAutoHide(600);
-        $col_descricao->enableAutoHide(700);
-        */
-
-        //$this->datagrid->addColumn($col_id);
         $this->datagrid->addColumn($col_valor);
         $this->datagrid->addColumn($col_categoria);
         $this->datagrid->addColumn($col_descricao);
@@ -135,131 +157,218 @@ class DespesasLista extends TPage
 
         //fim da datagrid
 
-        $this->form =  new TForm;
+        $this->form = new TForm('form_despesas_lista');
         $this->form->setProperty('onkeydown', 'if(event.keyCode == 13) { event.preventDefault(); return false; }');
-        $this->form->add($this->datagrid);
 
-        $valor = new TEntry('valor');
-        $data  = new TDate('data');
-        $banco = new TEntry('banco');
-        $categoria = new TDBCombo('categoria', 'bolso', 'Categoria', 'id', 'nome');
-        $descricao = new TEntry('descricao');
+        // ---------- Campos de filtro ----------
+        $valor      = new TEntry('valor');
+        $data       = new TDate('data');
+        $banco      = new TEntry('banco');
+        $categoria  = new TDBCombo('categoria', 'bolso', 'Categoria', 'id', 'nome');
+        $descricao  = new TEntry('descricao');
 
-        //filtro de mês
         $filtro_mes = new TCombo('filtro_mes');
-        $filtro_mes->setSize('100%');
         $filtro_mes->addItems([
             '1'=>'Jan', '2'=>'Fev', '3'=>'Mar', '4'=>'Abr',
             '5'=>'Mai', '6'=>'Jun', '7'=>'Jul', '8'=>'Ago',
             '9'=>'Set','10'=>'Out','11'=>'Nov','12'=>'Dez'
         ]);
-        $mes_atual = date('n');  // Ex: 7
 
-        $filtro_mes->setChangeAction(new TAction([$this, 'onSearch'], ['static' => '1']));
-        //fim filtro de mês
-
-        //filtro de ano
         $filtro_ano = new TCombo('filtro_ano');
-        $filtro_ano->setSize('100%');
         $anos = [];
         for ($i = date('Y')+3; $i >= date('Y')-5; $i--) {
             $anos[$i] = $i;
         }
         $filtro_ano->addItems($anos);
 
-        $filtro_ano->setChangeAction(new TAction([$this, 'onSearch'], ['static' => '1']));
-        //fim filtro de ano
+        $valor->setNumericMask(2, ',', '.', true);
+        $data->setMask('dd/mm/yyyy');
+        $data->setDatabaseMask('yyyy-mm-dd');
 
+        foreach ([$valor, $data, $banco, $categoria, $descricao, $filtro_mes, $filtro_ano] as $campo) {
+            $campo->setSize('100%');
+        }
+
+        // garante que o filtro_data exista na sessão
         $filtros = TSession::getValue(__CLASS__.'_filter_data');
         if (empty($filtros)) {
             $filtros = new stdClass;
             TSession::setValue(__CLASS__.'_filter_data', $filtros);
         }
 
-        $box_filtros_data = new THBox;
-        $box_filtros_data->style = 'margin: 10px 0; gap: 10px; align-items: end;';
-            
-        $lblMes = new TLabel('Mês:');
-        $lblAno = new TLabel('Ano:');
-            
-        $lblMes->setFontColor('#333');
-        $lblAno->setFontColor('#333');
-            
-        $box_filtros_data->add($lblMes);
-        $box_filtros_data->add($filtro_mes);
-        $box_filtros_data->add($lblAno);
-        $box_filtros_data->add($filtro_ano);
+        // ---------- Barra de ferramentas: Filtros + alternar visualização ----------
+        $filterCount = (int) TSession::getValue(__CLASS__.'_filter_counter');
 
-        $this->form->add($box_filtros_data);
-        $this->form->addField($filtro_mes);
-        $this->form->addField($filtro_ano);
+        $toolbar = new TElement('div');
+        $toolbar->{'class'} = 'despesas-toolbar';
 
-        $valor->setNumericMask(2, ',', '.', true);
+        $btnFiltros = new TElement('button');
+        $btnFiltros->{'type'}    = 'button';
+        $btnFiltros->{'class'}   = 'despesas-btn despesas-btn-filtros' . ($filterCount > 0 ? ' has-filters' : '');
+        $btnFiltros->{'onclick'} = "document.getElementById('despesas-filtros-drawer').classList.add('open');";
+        $btnFiltros->add(TElement::tag('i', '', ['class' => 'fas fa-filter']));
+        $btnFiltros->add(TElement::tag('span', 'Filtros'));
+        if ($filterCount > 0) {
+            $btnFiltros->add(TElement::tag('span', $filterCount, ['class' => 'despesas-filtros-badge']));
+        }
 
-        $data->setMask('dd/mm/yyyy');       
-        $data->setDatabaseMask('yyyy-mm-dd');
+        // alternar Lista / Cards — preferência persistida em cookie e lida aqui no PHP
+        $view = (isset($_COOKIE['despesas_view']) && $_COOKIE['despesas_view'] === 'cards') ? 'cards' : 'lista';
 
-        $valor->tabindex = -1;
-        $banco->tabindex = -1;
-        $categoria->tabindex = -1;
-        $data->tabindex = -1;
-        $descricao->tabindex = -1;
+        $jsSetView = function($target) {
+            return
+                "var w=document.querySelector('.despesas-list');" .
+                "w.classList.remove('view-lista','view-cards');" .
+                "w.classList.add('view-{$target}');" .
+                "document.cookie='despesas_view={$target};path=/;max-age=31536000';" .
+                "this.parentNode.querySelectorAll('.despesas-viewbtn').forEach(function(b){b.classList.remove('active');});" .
+                "this.classList.add('active');";
+        };
 
-        $valor->exitOnEnter();
-        $banco->exitOnEnter();
-        $descricao->exitOnEnter();
+        $viewToggle = new TElement('div');
+        $viewToggle->{'class'} = 'despesas-viewtoggle';
 
-        $valor->setExitAction(new TAction( [$this, 'onSearch'], ['static' => '1']) );
-        $banco->setExitAction(new TAction( [$this, 'onSearch'], ['static' => '1']) );
-        $data->setExitAction(new TAction( [$this, 'onSearch'], ['static' => '1']) );
-        $descricao->setExitAction(new TAction( [$this, 'onSearch'], ['static' => '1']) );
-        $categoria->setChangeAction( new TAction([$this, 'onSearch'], ['static' => '1']));      
-        
-        $tr = new TElement('tr');
-        $this->datagrid->prependRow($tr);
+        $btnLista = new TElement('button');
+        $btnLista->{'type'}    = 'button';
+        $btnLista->{'class'}   = 'despesas-viewbtn' . ($view === 'lista' ? ' active' : '');
+        $btnLista->{'title'}   = 'Lista';
+        $btnLista->{'onclick'} = $jsSetView('lista');
+        $btnLista->add(TElement::tag('i', '', ['class' => 'fas fa-list']));
 
-        $tdEmpty1      = TElement::tag('td', '');
-        $tdEmpty2      = TElement::tag('td', '');
-        $tdValor       = TElement::tag('td', $valor);
-        $tdData        = TElement::tag('td', $data);
-        $tdConta       = TElement::tag('td', $banco);
-        $tdCategoria   = TElement::tag('td', $categoria);
-        $tdDescricao   = TElement::tag('td', $descricao);
+        $btnCards = new TElement('button');
+        $btnCards->{'type'}    = 'button';
+        $btnCards->{'class'}   = 'despesas-viewbtn' . ($view === 'cards' ? ' active' : '');
+        $btnCards->{'title'}   = 'Cartões';
+        $btnCards->{'onclick'} = $jsSetView('cards');
+        $btnCards->add(TElement::tag('i', '', ['class' => 'fas fa-th-large']));
 
-        /* Adiciona classes de responsividade
-        $tdData->{'class'}      = 'd-none d-md-table-cell';
-        $tdConta->{'class'}     = 'd-none d-lg-table-cell';
-        $tdCategoria->{'class'} = 'd-none d-xl-table-cell';
-        */
+        $viewToggle->add($btnLista);
+        $viewToggle->add($btnCards);
 
-        $tr->add($tdEmpty1);
-        $tr->add($tdEmpty2);
-        $tr->add($tdValor);
-        $tr->add($tdCategoria);
-        $tr->add($tdDescricao);
-        $tr->add($tdConta);
-        $tr->add($tdData);
-        
+        $toolbar->add($btnFiltros);
+        $toolbar->add($viewToggle);
+
+        $this->form->add($toolbar);
+        $this->form->add($this->datagrid);
+
+        // ---------- Drawer de filtros ----------
+        $drawer = new TElement('div');
+        $drawer->{'id'}    = 'despesas-filtros-drawer';
+        $drawer->{'class'} = 'despesas-filtros-drawer';
+
+        $backdrop = new TElement('div');
+        $backdrop->{'class'}   = 'despesas-filtros-backdrop';
+        $backdrop->{'onclick'} = "document.getElementById('despesas-filtros-drawer').classList.remove('open');";
+
+        $panelFiltros = new TElement('div');
+        $panelFiltros->{'class'} = 'despesas-filtros-panel';
+
+        $headerFiltros = new TElement('div');
+        $headerFiltros->{'class'} = 'despesas-filtros-header';
+        $headerFiltros->add(TElement::tag('span', 'Filtros'));
+
+        $btnClose = new TElement('button');
+        $btnClose->{'type'}    = 'button';
+        $btnClose->{'class'}   = 'despesas-filtros-close';
+        $btnClose->{'onclick'} = "document.getElementById('despesas-filtros-drawer').classList.remove('open');";
+        $btnClose->add(TElement::tag('i', '', ['class' => 'fas fa-times']));
+        $headerFiltros->add($btnClose);
+
+        $bodyFiltros = new TElement('div');
+        $bodyFiltros->{'class'} = 'despesas-filtros-body';
+
+        $fieldRow = function($labelText, $widget) {
+            $row = new TElement('div');
+            $row->{'class'} = 'despesas-filtro-row';
+            $lbl = new TElement('label');
+            $lbl->add($labelText);
+            $row->add($lbl);
+            $row->add($widget);
+            return $row;
+        };
+
+        $bodyFiltros->add($fieldRow('Descrição', $descricao));
+        $bodyFiltros->add($fieldRow('Valor', $valor));
+        $bodyFiltros->add($fieldRow('Categoria', $categoria));
+        $bodyFiltros->add($fieldRow('Conta', $banco));
+        $bodyFiltros->add($fieldRow('Data', $data));
+
+        $rowPeriodo = new TElement('div');
+        $rowPeriodo->{'class'} = 'despesas-filtro-row despesas-filtro-duo';
+        $rowPeriodo->add($fieldRow('Mês', $filtro_mes));
+        $rowPeriodo->add($fieldRow('Ano', $filtro_ano));
+        $bodyFiltros->add($rowPeriodo);
+
+        $footerFiltros = new TElement('div');
+        $footerFiltros->{'class'} = 'despesas-filtros-footer';
+
+        $btnLimpar = new TButton('limpar_filtros');
+        $btnLimpar->setAction(new TAction([$this, 'onClear']), 'Limpar');
+        $btnLimpar->setImage('fas:eraser');
+
+        $btnAplicar = new TButton('aplicar_filtros');
+        $btnAplicar->setAction(new TAction([$this, 'onSearch'], ['static' => '1']), 'Aplicar');
+        $btnAplicar->setImage('fas:search');
+        $btnAplicar->addStyleClass('btn-primary');
+
+        $footerFiltros->add($btnLimpar);
+        $footerFiltros->add($btnAplicar);
+
+        $panelFiltros->add($headerFiltros);
+        $panelFiltros->add($bodyFiltros);
+        $panelFiltros->add($footerFiltros);
+
+        $drawer->add($backdrop);
+        $drawer->add($panelFiltros);
+
+        $this->form->add($drawer);
+
+        // registra os campos e botões no formulário
         $this->form->addField($valor);
         $this->form->addField($categoria);
         $this->form->addField($descricao);
         $this->form->addField($banco);
         $this->form->addField($data);
+        $this->form->addField($filtro_mes);
+        $this->form->addField($filtro_ano);
+        $this->form->addField($btnLimpar);
+        $this->form->addField($btnAplicar);
 
         $this->form->setData(TSession::getValue(__CLASS__.'_filter_data'));
-        
-        $vbox = New TVBox();
-        $vbox->add(new TXMLBreadCrumb('menu.xml', __CLASS__));
-        $panel = new TPanelGroup('<i class="fa-solid fa-minus fa-2x" style="margin-right: 8px;"></i><b style="font-size: 24px; ">Despesas</b>');
-        
-        $vbox->add($panel);
-        $panel->add($this->form);
 
+        $panel = new TPanelGroup('<i class="fa-solid fa-minus fa-2x" style="margin-right: 8px;"></i><b style="font-size: 24px; ">Despesas</b>');
+        $panel->add($this->form);
         $panel->getBody()->style = "overflow-x:auto;";
 
         $panel->addHeaderActionLink('<b>Novo</b>', new TAction(['DespesaForm', 'onNovo'], ['register_state' => 'false']), 'fa:plus green');
-        
-        parent::add($panel);
+
+        // Wrapper que escopa as visualizações (lista / cartões). view-* define o modo atual.
+        $wrapper = new TElement('div');
+        $wrapper->{'class'} = 'despesas-list view-' . $view;
+        $wrapper->add($panel);
+
+        parent::add($wrapper);
+    }
+
+    public function onClear($param)
+    {
+        // limpa os filtros guardados na sessão
+        TSession::setValue(__CLASS__.'_filter_data', null);
+        TSession::setValue(__CLASS__.'_filter_counter', 0);
+        TSession::setValue('Despesa_filter_data', null);
+        TSession::setValue('Despesa_filter', null);
+
+        // o trait guarda o filtro aplicado por nome E por índice numérico
+        foreach (['descricao', 'banco', 'filtro_mes', 'filtro_ano', 'data', 'categoria', 'valor'] as $k) {
+            TSession::setValue('Despesa_filter_'.$k, null);
+            TSession::setValue('Despesa_'.$k, '');
+        }
+        for ($i = 0; $i < 20; $i++) {
+            TSession::setValue('Despesa_filter_'.$i, null);
+        }
+
+        // recarrega limpo (volta ao padrão do mês atual)
+        TApplication::loadPage(__CLASS__, 'onReload');
     }
 
 public static function onDelete($param)
@@ -306,19 +415,19 @@ public static function onDelete($param)
     {
         try {
             TTransaction::open('bolso');
-        
+
             $registro = $param['registro'];
             $despesas = Despesa::where('parcelamento_registro', '=', $registro)->load();
-        
+
             foreach ($despesas as $despesa) {
                 $despesa->delete();
             }
-        
+
             TTransaction::close();
-        
+
             new TMessage('info', 'Todas as parcelas foram excluídas com sucesso');
             TApplication::loadPage(__CLASS__, 'onReload');
-        
+
         } catch (Exception $e) {
             new TMessage('error', $e->getMessage());
             TTransaction::rollback();

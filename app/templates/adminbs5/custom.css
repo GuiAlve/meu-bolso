@@ -1,0 +1,383 @@
+/* ==========================================================================
+   Listagem de Despesas — barra de ferramentas, drawer de filtros e
+   visualizações (Lista / Cartões). Escopo: .despesas-list
+   (ver app/control/Financas/DespesasLista.php)
+   ========================================================================== */
+
+/* ---------- Barra de ferramentas ---------- */
+.despesas-list .despesas-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+}
+.despesas-list .despesas-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: 8px;
+    background: var(--bs-body-bg, #fff);
+    color: var(--bs-body-color, #212529);
+    font-weight: 600;
+    font-size: 0.95rem;
+    cursor: pointer;
+    line-height: 1;
+}
+.despesas-list .despesas-btn:hover {
+    background: var(--bs-tertiary-bg, #f8f9fa);
+}
+.despesas-list .despesas-btn-filtros.has-filters {
+    border-color: #6f42c1;
+    color: #6f42c1;
+}
+.despesas-list .despesas-filtros-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: #6f42c1;
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+.despesas-list .despesas-viewtoggle {
+    display: inline-flex;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: 8px;
+    overflow: hidden;
+}
+.despesas-list .despesas-viewbtn {
+    padding: 8px 14px;
+    border: none;
+    background: var(--bs-body-bg, #fff);
+    color: var(--bs-secondary-color, #6c757d);
+    cursor: pointer;
+    line-height: 1;
+}
+.despesas-list .despesas-viewbtn + .despesas-viewbtn {
+    border-left: 1px solid var(--bs-border-color, #dee2e6);
+}
+.despesas-list .despesas-viewbtn.active {
+    background: #6f42c1;
+    color: #fff;
+}
+
+/* ---------- Drawer de filtros (painel lateral) ---------- */
+.despesas-filtros-drawer {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 1060;
+}
+.despesas-filtros-drawer.open {
+    display: block;
+}
+.despesas-filtros-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+}
+.despesas-filtros-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    height: 100%;
+    width: 380px;
+    max-width: 90vw;
+    background: var(--bs-body-bg, #fff);
+    color: var(--bs-body-color, #212529);
+    box-shadow: -4px 0 24px rgba(0, 0, 0, 0.2);
+    display: flex;
+    flex-direction: column;
+}
+.despesas-filtros-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+    font-weight: 700;
+    font-size: 1.1rem;
+}
+.despesas-filtros-close {
+    border: none;
+    background: transparent;
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 1.2rem;
+    cursor: pointer;
+    line-height: 1;
+}
+.despesas-filtros-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 20px;
+}
+.despesas-filtro-row {
+    margin-bottom: 14px;
+}
+.despesas-filtro-row > label {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--bs-secondary-color, #6c757d);
+    margin-bottom: 6px;
+}
+.despesas-filtro-duo {
+    display: flex;
+    gap: 12px;
+}
+.despesas-filtro-duo > .despesas-filtro-row {
+    flex: 1;
+    margin-bottom: 0;
+}
+.despesas-filtros-body input,
+.despesas-filtros-body select,
+.despesas-filtros-body .tfield,
+.despesas-filtros-body .select2-container {
+    width: 100% !important;
+    box-sizing: border-box;
+}
+.despesas-filtros-footer {
+    display: flex;
+    gap: 10px;
+    padding: 16px 20px;
+    border-top: 1px solid var(--bs-border-color, #dee2e6);
+}
+.despesas-filtros-footer .btn {
+    flex: 1;
+    justify-content: center;
+}
+
+/* ==========================================================================
+   VISUALIZAÇÃO EM CARTÕES (.view-cards) — vale em qualquer largura
+   ========================================================================== */
+.despesas-list.view-cards .panel-group-body,
+.despesas-list.view-cards .card-body {
+    overflow-x: visible !important;
+}
+.despesas-list.view-cards thead {
+    display: none !important;
+}
+.despesas-list.view-cards table,
+.despesas-list.view-cards tfoot {
+    display: block;
+    width: 100% !important;
+}
+.despesas-list.view-cards tbody {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 14px;
+}
+.despesas-list.view-cards tbody tr {
+    display: block;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: var(--bs-border-radius, 12px);
+    background: var(--bs-body-bg, #fff);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    padding: 10px 14px 12px;
+}
+.despesas-list.view-cards tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    width: 100% !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 7px 0 !important;
+    border: none !important;
+    border-bottom: 1px solid var(--bs-border-color-translucent, rgba(0, 0, 0, 0.06)) !important;
+    text-align: right !important;
+    white-space: normal !important;
+    background: transparent !important;
+    font-size: 1rem;
+}
+.despesas-list.view-cards tbody td.tdatagrid_cell:last-of-type {
+    border-bottom: none !important;
+}
+.despesas-list.view-cards tbody td[data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    font-weight: 600;
+    font-size: 0.8rem;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--bs-secondary-color, #6c757d);
+    text-align: left;
+}
+.despesas-list.view-cards tbody td[data-label="Descrição"] {
+    flex-wrap: wrap;
+}
+/* Botões de ação como barra no topo do cartão */
+.despesas-list.view-cards tbody td.action {
+    display: inline-flex !important;
+    width: auto !important;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 40px;
+    margin: 0 8px 8px 0;
+    padding: 6px 10px !important;
+    border: 1px solid var(--bs-border-color, #dee2e6) !important;
+    border-radius: 8px;
+    background: var(--bs-tertiary-bg, #f8f9fa) !important;
+}
+.despesas-list.view-cards tbody td.action::before {
+    content: "" !important;
+    display: none;
+}
+.despesas-list.view-cards tbody td.action i {
+    font-size: 1.15rem;
+}
+/* Total como cartão destacado em largura total */
+.despesas-list.view-cards tfoot tr {
+    display: block;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: var(--bs-border-radius, 12px);
+    background: var(--bs-secondary-bg, #e9ecef);
+    padding: 10px 14px;
+    margin-top: 14px;
+    font-weight: 700;
+}
+.despesas-list.view-cards tfoot td {
+    display: none !important;
+}
+.despesas-list.view-cards tfoot td[data-label="Valor"] {
+    display: flex !important;
+    justify-content: space-between;
+    padding: 4px 0 !important;
+    border: none !important;
+    text-align: right !important;
+}
+.despesas-list.view-cards tfoot td[data-label="Valor"]::before {
+    content: "Total";
+    font-weight: 700;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    color: var(--bs-secondary-color, #6c757d);
+}
+
+/* ==========================================================================
+   VISUALIZAÇÃO EM LISTA no MOBILE (.view-lista) — linha compacta de 2 linhas
+   No desktop a lista continua sendo a tabela normal.
+   ========================================================================== */
+@media (max-width: 767.98px) {
+    .despesas-list.view-lista .panel-group-body,
+    .despesas-list.view-lista .card-body {
+        overflow-x: visible !important;
+    }
+    .despesas-list.view-lista thead {
+        display: none !important;
+    }
+    .despesas-list.view-lista table,
+    .despesas-list.view-lista tbody,
+    .despesas-list.view-lista tfoot {
+        display: block;
+        width: 100% !important;
+    }
+
+    /* cada despesa: 2 linhas */
+    .despesas-list.view-lista tbody tr {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        column-gap: 8px;
+        row-gap: 3px;
+        padding: 12px 4px;
+        border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+    }
+    .despesas-list.view-lista tbody td {
+        width: auto !important;
+        min-height: 0 !important;
+        height: auto !important;
+        padding: 0 !important;
+        border: none !important;
+        background: transparent !important;
+        white-space: normal;
+        text-align: left !important;
+    }
+    .despesas-list.view-lista tbody td::before {
+        display: none !important; /* sem rótulos na lista compacta */
+    }
+
+    /* linha 1: descrição (esq) + valor + ações (dir) */
+    .despesas-list.view-lista td[data-label="Descrição"] {
+        order: 1;
+        flex: 1 1 auto;
+        min-width: 40%;
+        font-weight: 600;
+        font-size: 1rem;
+    }
+    .despesas-list.view-lista td[data-label="Valor"] {
+        order: 2;
+        flex: 0 0 auto;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+    .despesas-list.view-lista td.action {
+        order: 3;
+        flex: 0 0 auto;
+        min-width: 32px;
+        text-align: center;
+    }
+    .despesas-list.view-lista td.action i {
+        font-size: 1rem;
+    }
+
+    /* linha 2: categoria · conta (esq) ... data (dir), tudo discreto */
+    .despesas-list.view-lista td[data-label="Categoria"] {
+        order: 4;
+        flex: 0 0 auto;
+    }
+    .despesas-list.view-lista td[data-label="Conta"] {
+        order: 5;
+        flex: 0 0 auto;
+        font-size: 0.82rem;
+        color: var(--bs-secondary-color, #6c757d);
+    }
+    .despesas-list.view-lista td[data-label="Data"] {
+        order: 6;
+        flex: 0 0 auto;
+        margin-left: auto;
+        font-size: 0.82rem;
+        color: var(--bs-secondary-color, #6c757d);
+        white-space: nowrap;
+    }
+
+    /* total */
+    .despesas-list.view-lista tfoot tr {
+        display: flex;
+        justify-content: space-between;
+        padding: 14px 4px;
+        border-top: 2px solid var(--bs-border-color, #dee2e6);
+        font-weight: 700;
+    }
+    .despesas-list.view-lista tfoot td {
+        padding: 0 !important;
+        border: none !important;
+        background: transparent !important;
+    }
+    .despesas-list.view-lista tfoot td:not([data-label="Valor"]) {
+        display: none !important;
+    }
+    .despesas-list.view-lista tfoot td[data-label="Valor"]::before {
+        content: "Total";
+        margin-right: 8px;
+        font-size: 0.8rem;
+        text-transform: uppercase;
+        color: var(--bs-secondary-color, #6c757d);
+    }
+
+    /* drawer de filtros ocupa quase toda a tela no mobile */
+    .despesas-filtros-panel {
+        width: 100vw;
+        max-width: 100vw;
+    }
+}
