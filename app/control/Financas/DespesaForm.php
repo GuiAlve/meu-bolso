@@ -43,6 +43,7 @@ class DespesaForm extends TPage
 
         $valor->setSize('100%');
         $valor->setProperty('autocomplete', 'off');
+        $valor->setProperty('inputmode', 'decimal');
 
         $descricao->setSize('100%');
         $descricao->setProperty('autocomplete', 'off');
@@ -52,16 +53,35 @@ class DespesaForm extends TPage
         $banco->setSize('100%');
 
         $parcelas->setSize('100%');
+        $parcelas->setProperty('inputmode', 'numeric');
 
         $data_hora->setSize('100%');
         $data_hora->setMask('dd/mm/yyyy');
         $data_hora->setDatabaseMask('yyyy/mm/dd');
+
+        // Atalhos rápidos de data: Hoje / Ontem / Anteontem
+        $atalhos_data = new TElement('div');
+        $atalhos_data->{'class'} = 'desp-dateshortcuts';
+        foreach (['Hoje' => 0, 'Ontem' => 1, 'Anteontem' => 2] as $rotulo => $offset) {
+            $btn = new TElement('button');
+            $btn->{'type'}  = 'button';
+            $btn->{'class'} = 'desp-datebtn';
+            $btn->{'onclick'} = "(function(b,o){var d=new Date();d.setDate(d.getDate()-o);"
+                . "var p=function(n){return('0'+n).slice(-2)};"
+                . "var e=document.getElementsByName('data_hora')[0];"
+                . "if(e){e.value=p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear();}"
+                . "b.parentNode.querySelectorAll('.desp-datebtn').forEach(function(x){x.classList.remove('active')});"
+                . "b.classList.add('active');})(this,{$offset})";
+            $btn->add($rotulo);
+            $atalhos_data->add($btn);
+        }
 
         $this->form->addFields([$id]);
         $this->form->addFields([new TLabel('Valor (R$)', '#000', '14px', ''), $valor], [new TLabel('Categoria'), $categoria]);
         $this->form->addFields([new TLabel('Descrição'), $descricao]);
         $this->form->addFields([new TLabel('Banco'), $banco]);
         $this->form->addFields([new TLabel('Data'), $data_hora]);
+        $this->form->addContent([$atalhos_data]);
         $this->form->addFields([new TLabel('Parcelas'), $parcelas]);
 
 
