@@ -76,7 +76,25 @@ class DespesaForm extends TPage
             $atalhos_data->add($btn);
         }
 
+        // Bloco de lançamento por voz (Web Speech API — ver custom.js)
+        $voz = new TElement('div');
+        $voz->{'class'} = 'desp-voz';
+        $voz_btn = new TElement('button');
+        $voz_btn->{'type'}    = 'button';
+        $voz_btn->{'class'}   = 'desp-voz-btn';
+        $voz_btn->{'onclick'} = 'MeuBolsoVoz.start(this)';
+        $voz_icon = new TElement('i');
+        $voz_icon->{'class'} = 'fas fa-microphone';
+        $voz_btn->add($voz_icon);
+        $voz_btn->add(' Falar lançamento');
+        $voz->add($voz_btn);
+        $voz_fb = new TElement('div');
+        $voz_fb->{'class'} = 'desp-voz-feedback';
+        $voz_fb->{'style'} = 'display:none';
+        $voz->add($voz_fb);
+
         $this->form->addFields([$id]);
+        $this->form->addContent([$voz]);
         $this->form->addFields([new TLabel('Valor (R$)', '#000', '14px', ''), $valor], [new TLabel('Categoria'), $categoria]);
         $this->form->addFields([new TLabel('Descrição'), $descricao]);
         $this->form->addFields([new TLabel('Banco'), $banco]);
