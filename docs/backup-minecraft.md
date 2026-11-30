@@ -27,7 +27,8 @@ profile configurado em `MinecraftServer::AWS_PROFILE`.
 
 | Arquivo | Papel |
 |---|---|
-| `app/control/Minecraft Server/MinecraftServer.php` | Controle da instância + toda a lógica de backup (envio SSM, reconciliação de status, presign/remoção no S3, backup automático). |
+| `app/service/minecraft/MinecraftBackupService.php` | **Serviço de backup**: toda a lógica de backup/SSM/S3 — empacotamento remoto, envio SSM, reconciliação de status pendente, presign/remoção no S3, política de backup automático (por uptime) e de retenção. |
+| `app/control/Minecraft Server/MinecraftServer.php` | Controle da instância EC2 (ligar/desligar), sessões e custo, e **orquestração** das ações de backup (delega ao serviço). |
 | `app/control/Minecraft Server/MinecraftBackupList.php` | Tela (ActiveRecord + datagrid) que lista os backups, com ações de **baixar** e **excluir** e botão **Fazer backup**. |
 | `app/control/Minecraft Server/MinecraftInstanciaForm.php` | Cadastro da instância: caminho do mundo, bucket S3 e serviço systemd. |
 | `app/model/Financas/MinecraftInstancia.php` | Model da configuração da instância. |
@@ -35,14 +36,14 @@ profile configurado em `MinecraftServer::AWS_PROFILE`.
 | `app/service/jobs/MinecraftBackupJob.php` | Job agendável (Adianti → Agendamentos) que chama o backup automático. |
 | `app/service/jobs/MinecraftBackupCleanupJob.php` | Job agendável da limpeza de retenção (remove backups antigos). |
 
-### Constantes relevantes (`MinecraftServer`)
+### Constantes relevantes
 
-| Constante | Descrição |
-|---|---|
-| `INSTANCE_ID` | ID da instância EC2 do Minecraft. |
-| `AWS_PROFILE` | Profile do AWS CLI usado pela VM do sistema. |
-| `BACKUP_MIN_UPTIME` | Tempo mínimo (segundos) de instância online para o backup automático e intervalo mínimo entre backups. Padrão `7200` (2h). |
-| `BACKUP_RETENTION_DAYS` | Prazo de retenção (dias). A limpeza remove backups mais antigos que isso, preservando o mais recente. Padrão `7`. |
+| Constante | Onde | Descrição |
+|---|---|---|
+| `INSTANCE_ID` | `MinecraftServer` | ID da instância EC2 do Minecraft. |
+| `AWS_PROFILE` | `MinecraftServer` | Profile do AWS CLI usado pela VM do sistema. |
+| `BACKUP_MIN_UPTIME` | `MinecraftBackupService` | Tempo mínimo (segundos) de instância online para o backup automático e intervalo mínimo entre backups. Padrão `7200` (2h). |
+| `BACKUP_RETENTION_DAYS` | `MinecraftBackupService` | Prazo de retenção (dias). A limpeza remove backups mais antigos que isso, preservando o mais recente. Padrão `7`. |
 
 ## Banco de dados
 

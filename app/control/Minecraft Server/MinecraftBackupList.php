@@ -156,7 +156,7 @@ class MinecraftBackupList extends TPage
                 throw new Exception('Este backup não possui arquivo no S3.');
             }
 
-            $url = MinecraftServer::presignUrl($backup->s3_key);
+            $url = MinecraftBackupService::presignUrl($backup->s3_key);
 
             if (empty($url))
             {
@@ -210,7 +210,7 @@ class MinecraftBackupList extends TPage
             // remove o arquivo do S3 (se houver); erro de remoção interrompe o processo
             if (!empty($backup->s3_key))
             {
-                $erro = MinecraftServer::deleteS3Object($backup->s3_key);
+                $erro = MinecraftBackupService::deleteS3Object($backup->s3_key);
                 if ($erro !== null)
                 {
                     throw new Exception('Falha ao remover do S3: ' . $erro);
