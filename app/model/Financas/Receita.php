@@ -19,6 +19,7 @@ class Receita extends TRecord
         parent::addAttribute('data_hora');
         parent::addAttribute('descricao');
         parent::addAttribute('usuario_id');
+        parent::addAttribute('recorrente_id');   // NULL = manual; preenchido = gerada por receita_recorrente
         parent::addAttribute('created_at');
         parent::addAttribute('updated_at');
     }
