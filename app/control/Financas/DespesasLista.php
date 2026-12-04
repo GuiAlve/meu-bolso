@@ -86,12 +86,14 @@ class DespesasLista extends TPage
             return $dt;
         });
 
-        // Marca lançamentos automáticos (despesas recorrentes)
+        // Marca lançamentos automáticos (recorrentes) e despesas no crédito
         $col_descricao->setTransformer(function($value, $object) {
             $descricao = htmlspecialchars((string) $value, ENT_QUOTES);
 
+            $badges = '';
+
             if ($object && !empty($object->recorrente_id)) {
-                $badge = "<span title='Lançamento automático (despesa recorrente)' style='
+                $badges .= "<span title='Lançamento automático (despesa recorrente)' style='
                     margin-left: 6px;
                     background-color: #6f42c1;
                     color: #fff;
@@ -102,11 +104,23 @@ class DespesasLista extends TPage
                     display: inline-block;
                     vertical-align: middle;
                 '><i class='fas fa-sync-alt' style='margin-right: 4px;'></i>Automático</span>";
-
-                return $descricao . $badge;
             }
 
-            return $descricao;
+            if ($object && ($object->forma_pagamento ?? 'debito') === 'credito') {
+                $badges .= "<span title='Pago no crédito (debita no vencimento da fatura)' style='
+                    margin-left: 6px;
+                    background-color: #ef6c00;
+                    color: #fff;
+                    padding: 2px 8px;
+                    border-radius: 12px;
+                    font-size: 0.75em;
+                    font-weight: 600;
+                    display: inline-block;
+                    vertical-align: middle;
+                '><i class='far fa-credit-card' style='margin-right: 4px;'></i>Crédito</span>";
+            }
+
+            return $descricao . $badges;
         });
 
         $col_categoria->setTransformer(function($value) {

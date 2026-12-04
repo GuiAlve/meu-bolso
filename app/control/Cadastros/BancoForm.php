@@ -37,6 +37,19 @@ class BancoForm extends TPage
         $nome           = new TEntry('nome');
         $agencia        = new TEntry('agencia');
         $conta          = new TEntry('conta');
+        $saldo_inicial  = new TEntry('saldo_inicial');
+        $dia_fechamento = new TCombo('dia_fechamento');
+        $dia_vencimento = new TCombo('dia_vencimento');
+
+        // Dias do mês (1..31) para fechamento/vencimento do cartão
+        $dias = [];
+        for ($d = 1; $d <= 31; $d++) {
+            $dias[(string) $d] = (string) $d;
+        }
+        $dia_fechamento->addItems($dias);
+        $dia_vencimento->addItems($dias);
+        $dia_fechamento->setDefaultOption(true);
+        $dia_vencimento->setDefaultOption(true);
 
         $id->setEditable(false);
         $nome->addValidation('Nome', new TRequiredValidator);
@@ -44,17 +57,28 @@ class BancoForm extends TPage
         $agencia->setId('agencia');
         $conta->setId('conta');
 
+        $saldo_inicial->setNumericMask(2, ',', '.', false);
+        $saldo_inicial->setProperty('inputmode', 'decimal');
+        $saldo_inicial->setProperty('autocomplete', 'off');
+
         // Tamanhos
         $id->setSize('30%');
         $nome->setSize('100%');
         $agencia->setSize('50%');
         $conta->setSize('50%');
+        $saldo_inicial->setSize('100%');
+        $dia_fechamento->setSize('100%');
+        $dia_vencimento->setSize('100%');
 
         // Layout
         $this->form->addFields([new TLabel('ID')], [$id]);
         $this->form->addFields([new TLabel('<b>Nome*</b>')], [$nome]);
         $this->form->addFields([new TLabel('Agência')], [$agencia]);
         $this->form->addFields([new TLabel('Conta')], [$conta]);
+        $this->form->addFields([new TLabel('Saldo inicial (R$)')], [$saldo_inicial]);
+        $this->form->addContent(['<div style="font-size:0.8rem;color:#777;margin:-6px 0 8px 0;">Quanto esta conta tinha hoje. Base para o saldo acumulado.</div>']);
+        $this->form->addFields([new TLabel('Cartão: fechamento')], [$dia_fechamento], [new TLabel('Cartão: vencimento')], [$dia_vencimento]);
+        $this->form->addContent(['<div style="font-size:0.8rem;color:#777;margin:-6px 0 8px 0;">Dias do mês do cartão de crédito. Deixe em branco se esta conta não tem cartão.</div>']);
 
         parent::add($this->form);
     }
@@ -69,6 +93,13 @@ class BancoForm extends TPage
 
             $banco = new Banco();
             $banco->fromArray((array) $data);
+
+            // Saldo em reais (mascarado) -> centavos
+            $banco->saldo_inicial = Dinheiro::somenteNumeros((string) $data->saldo_inicial);
+
+            // Dias do cartão: vazio vira NULL
+            $banco->dia_fechamento = $data->dia_fechamento !== '' ? $data->dia_fechamento : null;
+            $banco->dia_vencimento = $data->dia_vencimento !== '' ? $data->dia_vencimento : null;
 
             $banco->store();
 
@@ -96,6 +127,9 @@ class BancoForm extends TPage
             $data = new Banco($param['id']);
 
             $this->form->setFormTitle("Banco - " . $data->nome);
+
+            // Centavos -> reais (mascarado) para exibição
+            $data->saldo_inicial = Dinheiro::formatoSimples($data->saldo_inicial);
 
             TForm::sendData('banco_form', $data, '', false);
 

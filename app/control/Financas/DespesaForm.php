@@ -7,6 +7,7 @@ use Adianti\Registry\TSession;
 use Adianti\Widget\Form\TDate;
 use Adianti\Widget\Form\TFile;
 use Adianti\Widget\Form\TNumeric;
+use Adianti\Widget\Form\TRadioGroup;
 use Adianti\Widget\Wrapper\TDBCombo;
 use Adianti\Widget\Wrapper\TDBUniqueSearch;
 
@@ -37,7 +38,13 @@ class DespesaForm extends TPage
         $data_hora     = new TDate('data_hora');
         $criteria->add(new TFilter('ativo', '=', '1'));
         $banco         = new TDBCombo('banco_id', 'bolso', 'Banco', 'id', 'nome', '', $criteria);
+        $forma_pagamento = new TRadioGroup('forma_pagamento');
         $parcelas      = new TNumeric('parcelas', '', '', '');           // nº de parcelas
+
+        $forma_pagamento->addItems(['debito' => 'Débito', 'credito' => 'Crédito']);
+        $forma_pagamento->setValue('debito');
+        $forma_pagamento->setLayout('horizontal');
+        $forma_pagamento->setUseButton();
 
         $valor->setNumericMask(2, ',', '.', false);
 
@@ -98,6 +105,7 @@ class DespesaForm extends TPage
         $this->form->addFields([new TLabel('Valor (R$)', '#000', '14px', ''), $valor], [new TLabel('Categoria'), $categoria]);
         $this->form->addFields([new TLabel('Descrição'), $descricao]);
         $this->form->addFields([new TLabel('Banco'), $banco]);
+        $this->form->addFields([new TLabel('Pagamento'), $forma_pagamento]);
         $this->form->addFields([new TLabel('Data'), $data_hora]);
         $this->form->addContent([$atalhos_data]);
         $this->form->addFields([new TLabel('Parcelas'), $parcelas]);
