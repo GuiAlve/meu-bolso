@@ -90,6 +90,12 @@ class DashboardReceitaDespesas extends TPage
 
         $this->form->add($filterCard);
 
+        // Saldo acumulado (atravessa os meses) e projeção para os próximos 3 meses.
+        // O SaldoService gerencia a própria transação, então roda antes da abaixo.
+        $userId    = TSession::getValue('userid');
+        $saldoInfo = SaldoService::calcularSaldo($userId);
+        $projecao  = SaldoService::projetar($userId, (new DateTime('today'))->modify('+3 months'));
+
         TTransaction::open('bolso');
 
         // Total Receitas
@@ -186,14 +192,25 @@ class DashboardReceitaDespesas extends TPage
         // subtrair só o não-utilizado evita contar a despesa em dobro.
         $saldoLivre = $saldo - $totalReservaNaoUsada;
 
-        // Cards de totais (usa o helper self::card)
+        // Cards de SALDO GERAL (acumulado, atravessa os meses)
+        $corDisponivel = $saldoInfo->disponivel < 0 ? '#e53935' : '#2e7d32';
+        $cardsSaldo =
+            self::card('Saldo em conta', $saldoInfo->saldoEmConta, '#1565c0', 'col-6 col-md-4') .
+            self::card('Comprometido (faturas a vencer)', $saldoInfo->comprometido, '#ef6c00', 'col-6 col-md-4') .
+            self::card('Disponível real', $saldoInfo->disponivel, $corDisponivel, 'col-12 col-md-4');
+
+        // Cards do MÊS selecionado (visão de fluxo do período)
         $cardsPrincipais =
             self::card('Receitas (mês)', $totalReceitas, 'green') .
             self::card('Despesas (mês)', $totalDespesas, 'red') .
             self::card('Saldo Restante', $saldo, 'blue') .
             self::card('Disponível após reservas', $saldoLivre, $saldoLivre < 0 ? '#e53935' : '#6a1b9a');
 
-        $htmlContent = "<div class='row g-2 g-md-3'>{$cardsPrincipais}</div>";
+        $htmlContent =
+            "<h5 style='margin:4px 0 8px 4px;'>Saldo geral</h5>" .
+            "<div class='row g-2 g-md-3'>{$cardsSaldo}</div>" .
+            "<h5 style='margin:16px 0 8px 4px;'>Movimento do mês</h5>" .
+            "<div class='row g-2 g-md-3'>{$cardsPrincipais}</div>";
 
         // Renderiza texto estático
         $panel = new TPanelGroup;
@@ -299,10 +316,48 @@ class DashboardReceitaDespesas extends TPage
             $chartCard->add($empty);
         }
 
+        // Card da projeção do saldo (linha do tempo)
+        $timelineCard = new TElement('div');
+        $timelineCard->class = 'card p-3 shadow-sm';
+        $timelineCard->style = 'margin-top:20px; overflow:hidden; max-width:100%;';
+
+        $timelineTitle = new TElement('h5');
+        $timelineTitle->style = 'margin-bottom:4px;';
+        $timelineTitle->add('Projeção do saldo (próximos 3 meses)');
+        $timelineCard->add($timelineTitle);
+
+        $timelineSub = new TElement('div');
+        $timelineSub->style = 'font-size:0.8rem; color:#777; margin-bottom:10px;';
+        $timelineSub->add('Saldo em conta ao longo do tempo, aplicando salário/receitas futuras e o vencimento das faturas de crédito.');
+        $timelineCard->add($timelineSub);
+
+        if (count($projecao) > 1) {
+            $dataLine = [['Data', 'Saldo projetado']];
+            foreach ($projecao as $p) {
+                $dataLine[] = [$p['label'], round($p['saldo'] / 100, 2)];
+            }
+
+            $timeline = new THtmlRenderer('app/resources/dashboard_saldo_timeline.html');
+            $timeline->enableSection('main', [
+                'data'   => json_encode($dataLine),
+                'cor'    => '#1565c0',
+                'width'  => '100%',
+                'height' => '340px',
+                'uniqid' => uniqid()
+            ]);
+            $timelineCard->add($timeline);
+        } else {
+            $empty = new TElement('div');
+            $empty->style = 'text-align:center; color:#9e9e9e; padding:30px 0;';
+            $empty->add('Sem lançamentos futuros para projetar. Lance o salário ou despesas com data futura para ver a projeção.');
+            $timelineCard->add($empty);
+        }
+
         // Container
         $container = new TVBox;
         $container->style = 'width: 100%; max-width: 100%; box-sizing: border-box; padding: 10px; overflow-x: hidden;';
         $container->add($panel);
+        $container->add($timelineCard);
         $container->add($chartCard);
 
         parent::add($this->form);

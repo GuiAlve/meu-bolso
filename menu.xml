@@ -136,6 +136,10 @@
                 <icon>fa:money-bill-transfer</icon>
                 <action>DashboardReceitaDespesas</action>
             </menuitem>
+            <menuitem label='Contas'>
+                <icon>fas:building-columns blue</icon>
+                <action>DashboardContas</action>
+            </menuitem>
         </menu>
     </menuitem>
         
@@ -157,6 +161,10 @@
             <menuitem label='Receitas'>
                 <icon>fa:money-bill-trend-up green</icon>
                 <action>ReceitasLista</action>
+            </menuitem>
+            <menuitem label='Receitas Recorrentes'>
+                <icon>fa:rotate-right green</icon>
+                <action>ReceitasRecorrentesLista</action>
             </menuitem>
             <menuitem label='Reservas'>
                 <icon>fa:piggy-bank blue</icon>
