@@ -42,6 +42,7 @@ class DashboardContas extends TPage
             self::card('Líquido se resgatar (total)', $totalLiquido, '#1565c0', 'col-6 col-md-4');
 
         $panel = new TPanelGroup('<i class="fa-solid fa-building-columns fa-2x" style="margin-right:8px;"></i><b style="font-size:24px;">Contas</b>');
+        $panel->addHeaderActionLink('<b>Novo banco</b>', new TAction(['BancoForm', 'onNovo'], ['register_state' => 'false']), 'fa:plus green');
         $panel->add("<div class='row g-2 g-md-3'>{$cards}</div>");
 
         // Grid por conta
@@ -104,6 +105,10 @@ class DashboardContas extends TPage
             $grid->addColumn($col_rend);
             $grid->addColumn($col_ir);
             $grid->addColumn($col_liq);
+
+            // Editar o banco direto daqui
+            $acao_editar = new TDataGridAction(['BancoForm', 'onEdit'], ['id' => '{id}', 'register_state' => 'false']);
+            $grid->addAction($acao_editar, 'Editar banco', 'far:edit blue');
 
             $grid->createModel();
             foreach ($contas as $c) {
