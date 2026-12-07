@@ -42,7 +42,8 @@ class SaldoService
             }
 
             foreach ($receitas as $r) {
-                if (self::normalizaData(new DateTime(substr($r->data_hora, 0, 10))) <= $hoje) {
+                $dataR = self::normalizaData(new DateTime(substr($r->data_hora, 0, 10)));
+                if ($dataR <= $hoje && self::aposCorte($dataR, $r->banco_id, $bancos)) {
                     $saldo += (int) $r->valor;
                 }
             }
@@ -50,6 +51,11 @@ class SaldoService
             $comprometido = 0;
             foreach ($despesas as $d) {
                 $efetiva = self::dataEfetiva($d, $bancos);
+                // Lançamento anterior à data de referência da conta já está
+                // embutido no saldo_inicial: não conta de novo.
+                if (!self::aposCorte($efetiva, $d->banco_id, $bancos)) {
+                    continue;
+                }
                 if ($efetiva <= $hoje) {
                     $saldo -= (int) $d->valor;            // já saiu da conta
                 } elseif ($d->forma_pagamento === 'credito') {
@@ -103,10 +109,16 @@ class SaldoService
             };
 
             foreach ($receitas as $r) {
-                $add(self::normalizaData(new DateTime(substr($r->data_hora, 0, 10))), (int) $r->valor);
+                $dataR = self::normalizaData(new DateTime(substr($r->data_hora, 0, 10)));
+                if (self::aposCorte($dataR, $r->banco_id, $bancos)) {
+                    $add($dataR, (int) $r->valor);
+                }
             }
             foreach ($despesas as $d) {
-                $add(self::dataEfetiva($d, $bancos), -(int) $d->valor);
+                $efetiva = self::dataEfetiva($d, $bancos);
+                if (self::aposCorte($efetiva, $d->banco_id, $bancos)) {
+                    $add($efetiva, -(int) $d->valor);
+                }
             }
 
             // Projeta os modelos recorrentes (salário, contas fixas) nos meses
@@ -212,7 +224,8 @@ class SaldoService
                 if (empty($r->banco_id) || !isset($resultado[$r->banco_id])) {
                     continue;
                 }
-                if (self::normalizaData(new DateTime(substr($r->data_hora, 0, 10))) <= $hoje) {
+                $dataR = self::normalizaData(new DateTime(substr($r->data_hora, 0, 10)));
+                if ($dataR <= $hoje && self::aposCorte($dataR, $r->banco_id, $bancos)) {
                     $resultado[$r->banco_id]->saldoEmConta += (int) $r->valor;
                 }
             }
@@ -222,6 +235,9 @@ class SaldoService
                     continue;
                 }
                 $efetiva = self::dataEfetiva($d, $bancos);
+                if (!self::aposCorte($efetiva, $d->banco_id, $bancos)) {
+                    continue;
+                }
                 if ($efetiva <= $hoje) {
                     $resultado[$d->banco_id]->saldoEmConta -= (int) $d->valor;
                 } elseif ($d->forma_pagamento === 'credito') {
@@ -285,6 +301,21 @@ class SaldoService
         }
 
         return $dataLancamento;
+    }
+
+    /**
+     * Diz se um movimento (na data informada) deve ser contado, considerando a
+     * data de referência do saldo inicial do banco. Movimentos até a data de
+     * referência (inclusive) já estão embutidos no saldo_inicial e não contam.
+     * Sem data de referência (ou sem banco), conta normalmente.
+     */
+    private static function aposCorte(DateTime $data, $banco_id, array $bancos): bool
+    {
+        if (!empty($banco_id) && isset($bancos[$banco_id]) && !empty($bancos[$banco_id]->saldo_inicial_data)) {
+            $corte = self::normalizaData(new DateTime(substr($bancos[$banco_id]->saldo_inicial_data, 0, 10)));
+            return $data > $corte;
+        }
+        return true;
     }
 
     private static function normalizaData(DateTime $data): DateTime

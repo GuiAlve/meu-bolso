@@ -7,6 +7,7 @@ use Adianti\Wrapper\BootstrapFormBuilder;
 use Adianti\Widget\Form\TLabel;
 use Adianti\Widget\Form\TButton;
 use Adianti\Widget\Form\TCombo;
+use Adianti\Widget\Form\TDate;
 use Adianti\Widget\Form\THidden;
 use Adianti\Widget\Form\TUniqueSearch;
 use Adianti\Widget\Wrapper\TDBEntry;
@@ -38,6 +39,7 @@ class BancoForm extends TPage
         $agencia        = new TEntry('agencia');
         $conta          = new TEntry('conta');
         $saldo_inicial  = new TEntry('saldo_inicial');
+        $saldo_inicial_data = new TDate('saldo_inicial_data');
         $dia_fechamento = new TCombo('dia_fechamento');
         $dia_vencimento = new TCombo('dia_vencimento');
 
@@ -61,12 +63,16 @@ class BancoForm extends TPage
         $saldo_inicial->setProperty('inputmode', 'decimal');
         $saldo_inicial->setProperty('autocomplete', 'off');
 
+        $saldo_inicial_data->setMask('dd/mm/yyyy');
+        $saldo_inicial_data->setDatabaseMask('yyyy-mm-dd');
+
         // Tamanhos
         $id->setSize('30%');
         $nome->setSize('100%');
         $agencia->setSize('50%');
         $conta->setSize('50%');
         $saldo_inicial->setSize('100%');
+        $saldo_inicial_data->setSize('100%');
         $dia_fechamento->setSize('100%');
         $dia_vencimento->setSize('100%');
 
@@ -75,8 +81,8 @@ class BancoForm extends TPage
         $this->form->addFields([new TLabel('<b>Nome*</b>')], [$nome]);
         $this->form->addFields([new TLabel('Agência')], [$agencia]);
         $this->form->addFields([new TLabel('Conta')], [$conta]);
-        $this->form->addFields([new TLabel('Saldo inicial (R$)')], [$saldo_inicial]);
-        $this->form->addContent(['<div style="font-size:0.8rem;color:#777;margin:-6px 0 8px 0;">Quanto esta conta tinha hoje. Base para o saldo acumulado.</div>']);
+        $this->form->addFields([new TLabel('Saldo inicial (R$)')], [$saldo_inicial], [new TLabel('Nesta data')], [$saldo_inicial_data]);
+        $this->form->addContent(['<div style="font-size:0.8rem;color:#777;margin:-6px 0 8px 0;">Quanto esta conta tinha na data informada. O sistema conta só os lançamentos depois dessa data. Deixe a data em branco para considerar todo o histórico.</div>']);
         $this->form->addFields([new TLabel('Cartão: fechamento')], [$dia_fechamento], [new TLabel('Cartão: vencimento')], [$dia_vencimento]);
         $this->form->addContent(['<div style="font-size:0.8rem;color:#777;margin:-6px 0 8px 0;">Dias do mês do cartão de crédito. Deixe em branco se esta conta não tem cartão.</div>']);
 
@@ -96,6 +102,9 @@ class BancoForm extends TPage
 
             // Saldo em reais (mascarado) -> centavos
             $banco->saldo_inicial = Dinheiro::somenteNumeros((string) $data->saldo_inicial);
+
+            // Data de referência: vazia vira NULL
+            $banco->saldo_inicial_data = !empty($data->saldo_inicial_data) ? $data->saldo_inicial_data : null;
 
             // Dias do cartão: vazio vira NULL
             $banco->dia_fechamento = $data->dia_fechamento !== '' ? $data->dia_fechamento : null;
@@ -130,6 +139,11 @@ class BancoForm extends TPage
 
             // Centavos -> reais (mascarado) para exibição
             $data->saldo_inicial = Dinheiro::formatoSimples($data->saldo_inicial);
+
+            // Data de referência: db (yyyy-mm-dd) -> br (dd/mm/yyyy)
+            if (!empty($data->saldo_inicial_data)) {
+                $data->saldo_inicial_data = TDate::date2br($data->saldo_inicial_data);
+            }
 
             TForm::sendData('banco_form', $data, '', false);
 

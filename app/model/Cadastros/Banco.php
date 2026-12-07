@@ -14,7 +14,8 @@ class Banco extends TRecord
         parent::addAttribute('agencia');
         parent::addAttribute('nome');
         parent::addAttribute('conta');
-        parent::addAttribute('saldo_inicial');   // centavos: saldo base da conta
+        parent::addAttribute('saldo_inicial');      // centavos: saldo base da conta
+        parent::addAttribute('saldo_inicial_data'); // data de referência do saldo inicial (conta só o que vem depois)
         parent::addAttribute('dia_fechamento');   // dia do mês em que a fatura do cartão fecha
         parent::addAttribute('dia_vencimento');   // dia do mês em que a fatura do cartão vence
         parent::addAttribute('ativo');
