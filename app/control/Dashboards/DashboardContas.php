@@ -133,6 +133,47 @@ class DashboardContas extends TPage
             $panel->add($vazio);
         }
 
+        // Projeção do saldo no tempo (salário/receitas futuras e vencimento de faturas)
+        $projecao = SaldoService::projetar($userId, (new DateTime('today'))->modify('+3 months'));
+
+        $timelineCard = new TElement('div');
+        $timelineCard->class = 'card p-3 shadow-sm';
+        $timelineCard->style = 'margin-top:15px; overflow:hidden; max-width:100%;';
+
+        $timelineTitle = new TElement('h5');
+        $timelineTitle->style = 'margin-bottom:4px;';
+        $timelineTitle->add('Projeção do saldo (próximos 3 meses)');
+        $timelineCard->add($timelineTitle);
+
+        $timelineSub = new TElement('div');
+        $timelineSub->style = 'font-size:0.8rem; color:#777; margin-bottom:10px;';
+        $timelineSub->add('Saldo ao longo do tempo, aplicando salário/receitas futuras, aportes e o vencimento das faturas de crédito.');
+        $timelineCard->add($timelineSub);
+
+        if (count($projecao) > 1) {
+            $dataLine = [['Data', 'Saldo projetado']];
+            foreach ($projecao as $p) {
+                $dataLine[] = [$p['label'], round($p['saldo'] / 100, 2)];
+            }
+
+            $timeline = new THtmlRenderer('app/resources/dashboard_saldo_timeline.html');
+            $timeline->enableSection('main', [
+                'data'   => json_encode($dataLine),
+                'cor'    => '#1565c0',
+                'width'  => '100%',
+                'height' => '340px',
+                'uniqid' => uniqid()
+            ]);
+            $timelineCard->add($timeline);
+        } else {
+            $vazioProj = new TElement('div');
+            $vazioProj->style = 'text-align:center; color:#9e9e9e; padding:30px 0;';
+            $vazioProj->add('Sem lançamentos futuros para projetar. Lance o salário ou despesas com data futura para ver a projeção.');
+            $timelineCard->add($vazioProj);
+        }
+
+        $panel->add($timelineCard);
+
         $vbox = new TVBox;
         $vbox->style = 'width:100%; max-width:100%; box-sizing:border-box; padding:10px; overflow-x:hidden;';
         $vbox->add(new TXMLBreadCrumb('menu.xml', __CLASS__));

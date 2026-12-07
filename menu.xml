@@ -132,11 +132,11 @@
     <menuitem label='Dashboards'>
         <icon>fa:chart-simple orange</icon>
         <menu>
-            <menuitem label='Receitas X Despesas'>
+            <menuitem label='Controle do mês'>
                 <icon>fa:money-bill-transfer</icon>
                 <action>DashboardReceitaDespesas</action>
             </menuitem>
-            <menuitem label='Contas'>
+            <menuitem label='Contas e rendimentos'>
                 <icon>fas:building-columns blue</icon>
                 <action>DashboardContas</action>
             </menuitem>
