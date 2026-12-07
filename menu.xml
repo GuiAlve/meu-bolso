@@ -132,9 +132,21 @@
     <menuitem label='Dashboards'>
         <icon>fa:chart-simple orange</icon>
         <menu>
-            <menuitem label='Receitas X Despesas'>
+            <menuitem label='Controle do mês'>
                 <icon>fa:money-bill-transfer</icon>
                 <action>DashboardReceitaDespesas</action>
+            </menuitem>
+            <menuitem label='Análise de despesas'>
+                <icon>fa:magnifying-glass-chart red</icon>
+                <action>DashboardDespesas</action>
+            </menuitem>
+            <menuitem label='Parcelamentos'>
+                <icon>fa:credit-card purple</icon>
+                <action>DashboardParcelamentos</action>
+            </menuitem>
+            <menuitem label='Contas e rendimentos'>
+                <icon>fas:building-columns blue</icon>
+                <action>DashboardContas</action>
             </menuitem>
         </menu>
     </menuitem>
@@ -157,6 +169,14 @@
             <menuitem label='Receitas'>
                 <icon>fa:money-bill-trend-up green</icon>
                 <action>ReceitasLista</action>
+            </menuitem>
+            <menuitem label='Receitas Recorrentes'>
+                <icon>fa:rotate-right green</icon>
+                <action>ReceitasRecorrentesLista</action>
+            </menuitem>
+            <menuitem label='Aportes'>
+                <icon>fa:sack-dollar green</icon>
+                <action>AporteLista</action>
             </menuitem>
             <menuitem label='Reservas'>
                 <icon>fa:piggy-bank blue</icon>

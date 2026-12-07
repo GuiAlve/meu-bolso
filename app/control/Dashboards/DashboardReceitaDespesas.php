@@ -186,11 +186,11 @@ class DashboardReceitaDespesas extends TPage
         // subtrair só o não-utilizado evita contar a despesa em dobro.
         $saldoLivre = $saldo - $totalReservaNaoUsada;
 
-        // Cards de totais (usa o helper self::card)
+        // Cards do MÊS selecionado (controle: não gastar mais do que ganha no mês)
         $cardsPrincipais =
             self::card('Receitas (mês)', $totalReceitas, 'green') .
             self::card('Despesas (mês)', $totalDespesas, 'red') .
-            self::card('Saldo Restante', $saldo, 'blue') .
+            self::card('Saldo Restante', $saldo, $saldo < 0 ? '#e53935' : 'blue') .
             self::card('Disponível após reservas', $saldoLivre, $saldoLivre < 0 ? '#e53935' : '#6a1b9a');
 
         $htmlContent = "<div class='row g-2 g-md-3'>{$cardsPrincipais}</div>";

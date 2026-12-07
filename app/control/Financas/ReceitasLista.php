@@ -12,6 +12,9 @@ class ReceitasLista extends TPage
     {
         parent::__construct();
 
+        // Gera as receitas recorrentes (ex.: salário) do mês ao abrir a lista
+        ReceitaRecorrenteService::gerarReceitas();
+
         $this->setDatabase('bolso');
         $this->setActiveRecord('Receita');
         $criteria = new TCriteria();
