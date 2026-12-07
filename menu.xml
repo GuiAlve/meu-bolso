@@ -166,6 +166,10 @@
                 <icon>fa:rotate-right green</icon>
                 <action>ReceitasRecorrentesLista</action>
             </menuitem>
+            <menuitem label='Aportes'>
+                <icon>fa:sack-dollar green</icon>
+                <action>AporteLista</action>
+            </menuitem>
             <menuitem label='Reservas'>
                 <icon>fa:piggy-bank blue</icon>
                 <action>ReservaLista</action>

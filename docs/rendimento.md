@@ -5,13 +5,18 @@ dia útil, com o IR estimado pela tabela regressiva.
 
 ## Como configurar uma conta
 
-No cadastro do banco (Cadastros → Bancos), bloco **Rendimento**:
+No cadastro do banco (Cadastros → Bancos ou pela tela de Contas), bloco
+**Rendimento**:
 
 - **Rende?**: Sim
 - **% do CDI**: ex.: `120`
 - **Regime**: `Tributável` (renda fixa, CDB etc.) ou `Isento` (poupança, LCI, LCA)
-- **Aplicado desde**: data em que o dinheiro foi aplicado — define a alíquota de
-  IR (tempo aplicado) e a partir de quando o rendimento é creditado
+
+Os valores aplicados ficam em **Aportes** (menu Lançamentos → Aportes, ou botão
+na tela de Contas): cada aporte é um valor + a data de aplicação (ex.: R$2.500
+em 10/11, R$3.000 em 25/11). Os aportes formam a base que rende, e cada um tem
+sua própria data para a alíquota de IR. Para uma conta que rende, deixe o
+**saldo inicial** em 0 e cadastre o dinheiro como aportes.
 
 ## Como funciona
 
@@ -24,8 +29,9 @@ No cadastro do banco (Cadastros → Bancos), bloco **Rendimento**:
   se resgatar hoje*.
 - O IR usa a tabela regressiva pelo tempo desde a aplicação: até 180d 22,5% ·
   181–360d 20% · 361–720d 17,5% · acima de 720d 15%. Contas isentas não têm IR.
-- O cálculo do IR é **aproximado pela data de aplicação** (não rastreia aporte a
-  aporte). O número exato é retido pelo banco no resgate.
+- Com vários aportes, o IR usa a **alíquota média ponderada pelo valor de cada
+  aporte** (cada um com seu tempo aplicado). É uma aproximação; o número exato é
+  retido pelo banco no resgate.
 
 ## Agendamento (obrigatório para creditar)
 
@@ -48,6 +54,7 @@ Rodar na base `bolso`:
 
 ```
 mysql -u "$USER_MYSQL" -p"$MYSQL_PASSWORD" bolso < app/database/banco_alter_rendimento.sql
+mysql -u "$USER_MYSQL" -p"$MYSQL_PASSWORD" bolso < app/database/aporte.sql
 mysql -u "$USER_MYSQL" -p"$MYSQL_PASSWORD" bolso < app/database/cdi_taxa.sql
 mysql -u "$USER_MYSQL" -p"$MYSQL_PASSWORD" bolso < app/database/rendimento.sql
 ```

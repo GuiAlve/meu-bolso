@@ -45,7 +45,6 @@ class BancoForm extends TPage
         $rende             = new TCombo('rende');
         $cdi_percentual    = new TEntry('cdi_percentual');
         $regime_tributario = new TCombo('regime_tributario');
-        $rendimento_data_aplicacao = new TDate('rendimento_data_aplicacao');
 
         // Dias do mês (1..31) para fechamento/vencimento do cartão
         $dias = [];
@@ -65,9 +64,6 @@ class BancoForm extends TPage
         $cdi_percentual->setProperty('inputmode', 'decimal');
         $cdi_percentual->setProperty('autocomplete', 'off');
         $cdi_percentual->setProperty('placeholder', 'ex.: 120');
-
-        $rendimento_data_aplicacao->setMask('dd/mm/yyyy');
-        $rendimento_data_aplicacao->setDatabaseMask('yyyy-mm-dd');
 
         $id->setEditable(false);
         $nome->addValidation('Nome', new TRequiredValidator);
@@ -94,7 +90,6 @@ class BancoForm extends TPage
         $rende->setSize('100%');
         $cdi_percentual->setSize('100%');
         $regime_tributario->setSize('100%');
-        $rendimento_data_aplicacao->setSize('100%');
 
         // Layout
         $this->form->addFields([new TLabel('ID')], [$id]);
@@ -108,8 +103,8 @@ class BancoForm extends TPage
 
         $this->form->addContent(['<hr style="margin:10px 0;"><b>Rendimento</b>']);
         $this->form->addFields([new TLabel('Rende?')], [$rende], [new TLabel('% do CDI')], [$cdi_percentual]);
-        $this->form->addFields([new TLabel('Regime')], [$regime_tributario], [new TLabel('Aplicado desde')], [$rendimento_data_aplicacao]);
-        $this->form->addContent(['<div style="font-size:0.8rem;color:#777;margin:-6px 0 8px 0;">Para contas que rendem (ex.: 120% do CDI). A data de aplicação define a alíquota de IR e a partir de quando o rendimento é creditado. IR é estimado (retido só no resgate); contas isentas não têm IR.</div>']);
+        $this->form->addFields([new TLabel('Regime')], [$regime_tributario]);
+        $this->form->addContent(['<div style="font-size:0.8rem;color:#777;margin:-6px 0 8px 0;">Para contas que rendem (ex.: 120% do CDI). Os valores aplicados e suas datas são cadastrados em <b>Aportes</b> (na tela de Contas). IR é estimado (retido só no resgate); contas isentas não têm IR.</div>']);
 
         parent::add($this->form);
     }
@@ -141,7 +136,6 @@ class BancoForm extends TPage
                 ? (float) str_replace(',', '.', (string) $data->cdi_percentual)
                 : null;
             $banco->regime_tributario = !empty($data->regime_tributario) ? $data->regime_tributario : 'tributavel';
-            $banco->rendimento_data_aplicacao = !empty($data->rendimento_data_aplicacao) ? $data->rendimento_data_aplicacao : null;
 
             $banco->store();
 
@@ -176,9 +170,6 @@ class BancoForm extends TPage
             // Data de referência: db (yyyy-mm-dd) -> br (dd/mm/yyyy)
             if (!empty($data->saldo_inicial_data)) {
                 $data->saldo_inicial_data = TDate::date2br($data->saldo_inicial_data);
-            }
-            if (!empty($data->rendimento_data_aplicacao)) {
-                $data->rendimento_data_aplicacao = TDate::date2br($data->rendimento_data_aplicacao);
             }
             if ($data->cdi_percentual !== null && $data->cdi_percentual !== '') {
                 $data->cdi_percentual = str_replace('.', ',', (string) (float) $data->cdi_percentual);
