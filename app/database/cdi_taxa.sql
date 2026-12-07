@@ -4,9 +4,9 @@
 -- Rodar na base `bolso`.
 CREATE TABLE IF NOT EXISTS `cdi_taxa` (
     `id`         INT NOT NULL AUTO_INCREMENT,
-    `data`       DATE NOT NULL,
+    `data_ref`   DATE NOT NULL,            -- 'data' é nome reservado no Adianti
     `taxa_dia`   DECIMAL(12,8) NOT NULL,   -- % ao dia
     `created_at` DATETIME NULL,
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uq_cdi_data` (`data`)
+    UNIQUE KEY `uq_cdi_data` (`data_ref`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

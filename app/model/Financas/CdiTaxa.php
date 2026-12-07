@@ -14,7 +14,7 @@ class CdiTaxa extends TRecord
     {
         parent::__construct($id, $callObjectLoad);
 
-        parent::addAttribute('data');       // Y-m-d do dia útil
+        parent::addAttribute('data_ref');   // Y-m-d do dia útil ('data' é reservado no Adianti)
         parent::addAttribute('taxa_dia');   // % ao dia (como publicado pelo BCB)
         parent::addAttribute('created_at');
     }

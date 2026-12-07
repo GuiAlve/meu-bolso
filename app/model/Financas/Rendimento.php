@@ -17,7 +17,7 @@ class Rendimento extends TRecord
 
         parent::addAttribute('banco_id');
         parent::addAttribute('usuario_id');
-        parent::addAttribute('data');           // Y-m-d do dia creditado
+        parent::addAttribute('data_ref');       // Y-m-d do dia creditado ('data' é reservado no Adianti)
         parent::addAttribute('valor_bruto');    // centavos, antes do IR
         parent::addAttribute('cdi_percentual');
         parent::addAttribute('taxa_dia');

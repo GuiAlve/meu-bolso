@@ -58,13 +58,13 @@ class RendimentoJob implements AdiantiJob
     {
         // Último dia já creditado (ou a data de aplicação, se nunca creditou).
         TTransaction::open('bolso');
-        $ultimo = Rendimento::where('banco_id', '=', $conta->id)->orderBy('data', 'desc')->first();
-        $base = ($ultimo && !empty($ultimo->data)) ? substr($ultimo->data, 0, 10) : $conta->aplicacao;
+        $ultimo = Rendimento::where('banco_id', '=', $conta->id)->orderBy('data_ref', 'desc')->first();
+        $base = ($ultimo && !empty($ultimo->data_ref)) ? substr($ultimo->data_ref, 0, 10) : $conta->aplicacao;
 
         // Dias úteis (com CDI) ainda não creditados.
-        $dias = CdiTaxa::where('data', '>', $base)
-            ->where('data', '<=', $hoje)
-            ->orderBy('data', 'asc')
+        $dias = CdiTaxa::where('data_ref', '>', $base)
+            ->where('data_ref', '<=', $hoje)
+            ->orderBy('data_ref', 'asc')
             ->load();
         TTransaction::close();
 
@@ -95,7 +95,7 @@ class RendimentoJob implements AdiantiJob
                 $r = new Rendimento;
                 $r->banco_id       = $conta->id;
                 $r->usuario_id     = $conta->usuario_id;
-                $r->data           = substr($dia->data, 0, 10);
+                $r->data_ref       = substr($dia->data_ref, 0, 10);
                 $r->valor_bruto    = $rend;
                 $r->cdi_percentual = $conta->pct;
                 $r->taxa_dia       = $taxa;

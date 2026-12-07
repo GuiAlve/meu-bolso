@@ -25,11 +25,11 @@ class CdiService
         TTransaction::open('bolso');
         try {
             // Último dia já guardado
-            $ultima = CdiTaxa::where('1', '=', '1')->orderBy('data', 'desc')->first();
+            $ultima = CdiTaxa::where('1', '=', '1')->orderBy('data_ref', 'desc')->first();
             $hoje   = new DateTime('today');
 
-            if ($ultima && !empty($ultima->data)) {
-                $inicio = (new DateTime(substr($ultima->data, 0, 10)))->modify('+1 day');
+            if ($ultima && !empty($ultima->data_ref)) {
+                $inicio = (new DateTime(substr($ultima->data_ref, 0, 10)))->modify('+1 day');
             } else {
                 // Primeira carga: começa na aplicação mais antiga das contas que
                 // rendem, limitada a ~400 dias para não puxar histórico demais.
@@ -67,13 +67,13 @@ class CdiService
                 }
                 $ymd = $data->format('Y-m-d');
 
-                $existe = CdiTaxa::where('data', '=', $ymd)->first();
+                $existe = CdiTaxa::where('data_ref', '=', $ymd)->first();
                 if ($existe) {
                     continue;
                 }
 
                 $taxa = new CdiTaxa;
-                $taxa->data     = $ymd;
+                $taxa->data_ref = $ymd;
                 $taxa->taxa_dia = $valor;
                 $taxa->store();
                 $novos++;

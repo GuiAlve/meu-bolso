@@ -49,7 +49,7 @@ class SaldoService
             }
 
             foreach ($rendimentos as $rend) {
-                $dataRend = self::normalizaData(new DateTime(substr($rend->data, 0, 10)));
+                $dataRend = self::normalizaData(new DateTime(substr($rend->data_ref, 0, 10)));
                 if ($dataRend <= $hoje && self::aposCorte($dataRend, $rend->banco_id, $bancos)) {
                     $saldo += (int) $rend->valor_bruto;
                 }
@@ -252,7 +252,7 @@ class SaldoService
                 if (empty($rend->banco_id) || !isset($resultado[$rend->banco_id])) {
                     continue;
                 }
-                $dataRend = self::normalizaData(new DateTime(substr($rend->data, 0, 10)));
+                $dataRend = self::normalizaData(new DateTime(substr($rend->data_ref, 0, 10)));
                 if ($dataRend <= $hoje && self::aposCorte($dataRend, $rend->banco_id, $bancos)) {
                     $resultado[$rend->banco_id]->saldoEmConta += (int) $rend->valor_bruto;
                     $resultado[$rend->banco_id]->rendimento   += (int) $rend->valor_bruto;
