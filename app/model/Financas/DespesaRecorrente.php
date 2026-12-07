@@ -23,6 +23,7 @@ class DespesaRecorrente extends TRecord
         parent::addAttribute('data_hora');
         parent::addAttribute('descricao');
         parent::addAttribute('banco_id');
+        parent::addAttribute('forma_pagamento');   // 'debito' | 'credito'
         parent::addAttribute('usuario_id');
         parent::addAttribute('created_at');
         parent::addAttribute('updated_at');

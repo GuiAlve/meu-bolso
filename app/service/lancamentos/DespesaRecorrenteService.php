@@ -41,6 +41,7 @@ class DespesaRecorrenteService
             $despesa->categoria_id = $modelo->categoria_id;
             $despesa->descricao    = $modelo->descricao;
             $despesa->banco_id     = $modelo->banco_id;
+            $despesa->forma_pagamento = $modelo->forma_pagamento ?: 'debito';
             $despesa->usuario_id   = $modelo->usuario_id;
             $despesa->recorrente_id = $modelo->id;
             $despesa->data_hora    = $dataLancamento;
