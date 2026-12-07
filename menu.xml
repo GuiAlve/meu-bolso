@@ -140,6 +140,10 @@
                 <icon>fa:magnifying-glass-chart red</icon>
                 <action>DashboardDespesas</action>
             </menuitem>
+            <menuitem label='Parcelamentos'>
+                <icon>fa:credit-card purple</icon>
+                <action>DashboardParcelamentos</action>
+            </menuitem>
             <menuitem label='Contas e rendimentos'>
                 <icon>fas:building-columns blue</icon>
                 <action>DashboardContas</action>

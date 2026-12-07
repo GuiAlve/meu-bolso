@@ -178,7 +178,7 @@ class DashboardDespesas extends TPage
         $kpis =
             self::card('Total gasto', $total, '#c62828') .
             self::card('Média por mês', $mediaMensal, '#ef6c00') .
-            self::card('Ticket médio', $ticketMedio, '#6a1b9a') .
+            self::card('Gasto médio por despesa', $ticketMedio, '#6a1b9a') .
             self::cardTexto('Lançamentos', (string) $qtd, '#1565c0');
         $panel->add("<div class='row g-2 g-md-3'>{$kpis}</div>");
 
