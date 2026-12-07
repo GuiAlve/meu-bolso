@@ -185,6 +185,15 @@ class DashboardParcelamentos extends TPage
         parent::add($vbox);
     }
 
+    /**
+     * Recarrega o dashboard (usado como pos_action apos salvar a meta).
+     * Toda a montagem ja ocorre no construtor; aqui so existe para ser um
+     * callback valido do TAction.
+     */
+    public function onReload($param = null)
+    {
+    }
+
     // ---------- Blocos ----------
 
     private static function blocoMeta(int $metaMensal, int $compromissoEsteMes, array $mesesFrente, callable $labelMes): TElement

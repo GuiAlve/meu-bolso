@@ -86,7 +86,7 @@ class MetaParcelaForm extends TPage
 
             TTransaction::close();
 
-            $pos_action = new TAction(['DashboardParcelamentos', '']);
+            $pos_action = new TAction(['DashboardParcelamentos', 'onReload']);
             new TMessage('info', 'Meta salva com sucesso', $pos_action);
             TScript::create('Template.closeRightPanel()');
 
