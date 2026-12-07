@@ -19,18 +19,27 @@ class DashboardContas extends TPage
         $totalConta        = 0;
         $totalComprometido = 0;
         $totalDisponivel   = 0;
+        $totalRendimento   = 0;
+        $totalIr           = 0;
+        $totalLiquido      = 0;
         foreach ($contas as $c) {
             $totalConta        += $c->saldoEmConta;
             $totalComprometido += $c->comprometido;
             $totalDisponivel   += $c->disponivel;
+            $totalRendimento   += $c->rendimento;
+            $totalIr           += $c->ir;
+            $totalLiquido      += $c->liquido;
         }
 
         // Cards de totais
         $corDisponivel = $totalDisponivel < 0 ? '#e53935' : '#2e7d32';
         $cards =
-            self::card('Saldo em conta (total)', $totalConta, '#1565c0', 'col-12 col-md-4') .
+            self::card('Saldo em conta (total)', $totalConta, '#1565c0', 'col-6 col-md-4') .
             self::card('Comprometido (total)', $totalComprometido, '#ef6c00', 'col-6 col-md-4') .
-            self::card('Disponível real (total)', $totalDisponivel, $corDisponivel, 'col-6 col-md-4');
+            self::card('Disponível real (total)', $totalDisponivel, $corDisponivel, 'col-6 col-md-4') .
+            self::card('Rendeu bruto (total)', $totalRendimento, '#2e7d32', 'col-6 col-md-4') .
+            self::card('IR estimado (total)', $totalIr, '#ef6c00', 'col-6 col-md-4') .
+            self::card('Líquido se resgatar (total)', $totalLiquido, '#1565c0', 'col-6 col-md-4');
 
         $panel = new TPanelGroup('<i class="fa-solid fa-building-columns fa-2x" style="margin-right:8px;"></i><b style="font-size:24px;">Contas</b>');
         $panel->add("<div class='row g-2 g-md-3'>{$cards}</div>");
@@ -49,12 +58,18 @@ class DashboardContas extends TPage
             $col_conta    = new TDataGridColumn('saldoEmConta', 'Saldo em conta', 'center');
             $col_compr    = new TDataGridColumn('comprometido', 'Comprometido', 'center');
             $col_disp     = new TDataGridColumn('disponivel', 'Disponível', 'center');
+            $col_rend     = new TDataGridColumn('rendimento', 'Rendeu', 'center');
+            $col_ir       = new TDataGridColumn('ir', 'IR estim.', 'center');
+            $col_liq      = new TDataGridColumn('liquido', 'Líquido', 'center');
 
             $col_nome->setDataProperty('data-label', 'Conta');
             $col_inicial->setDataProperty('data-label', 'Saldo inicial');
             $col_conta->setDataProperty('data-label', 'Saldo em conta');
             $col_compr->setDataProperty('data-label', 'Comprometido');
             $col_disp->setDataProperty('data-label', 'Disponível');
+            $col_rend->setDataProperty('data-label', 'Rendeu');
+            $col_ir->setDataProperty('data-label', 'IR estimado');
+            $col_liq->setDataProperty('data-label', 'Líquido');
 
             $col_inicial->setTransformer($fmt);
             $col_conta->setTransformer(function($value) use ($fmt) {
@@ -68,12 +83,27 @@ class DashboardContas extends TPage
                 $cor = $value < 0 ? '#e53935' : '#2e7d32';
                 return "<span style='color:{$cor}; font-weight:600;'>" . $fmt($value) . "</span>";
             });
+            $col_rend->setTransformer(function($value) use ($fmt) {
+                $cor = $value > 0 ? '#2e7d32' : '#777';
+                return "<span style='color:{$cor};'>" . $fmt($value) . "</span>";
+            });
+            $col_ir->setTransformer(function($value) use ($fmt) {
+                $cor = $value > 0 ? '#ef6c00' : '#777';
+                return "<span style='color:{$cor};'>" . $fmt($value) . "</span>";
+            });
+            $col_liq->setTransformer(function($value) use ($fmt) {
+                $cor = $value < 0 ? '#e53935' : '#1565c0';
+                return "<span style='color:{$cor}; font-weight:600;'>" . $fmt($value) . "</span>";
+            });
 
             $grid->addColumn($col_nome);
             $grid->addColumn($col_inicial);
             $grid->addColumn($col_conta);
             $grid->addColumn($col_compr);
             $grid->addColumn($col_disp);
+            $grid->addColumn($col_rend);
+            $grid->addColumn($col_ir);
+            $grid->addColumn($col_liq);
 
             $grid->createModel();
             foreach ($contas as $c) {
