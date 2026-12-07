@@ -136,6 +136,10 @@
                 <icon>fa:money-bill-transfer</icon>
                 <action>DashboardReceitaDespesas</action>
             </menuitem>
+            <menuitem label='Análise de despesas'>
+                <icon>fa:magnifying-glass-chart red</icon>
+                <action>DashboardDespesas</action>
+            </menuitem>
             <menuitem label='Contas e rendimentos'>
                 <icon>fas:building-columns blue</icon>
                 <action>DashboardContas</action>
