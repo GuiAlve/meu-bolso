@@ -37,14 +37,20 @@ class RendimentoJob implements AdiantiJob
         $crit->add(new TFilter('ativo', '=', 1));
         $contas = [];
         foreach ((new TRepository('Banco'))->load($crit) as $b) {
-            if (empty($b->cdi_percentual) || empty($b->rendimento_data_aplicacao)) {
+            if (empty($b->cdi_percentual)) {
                 continue;
             }
+            // Data do primeiro aporte desta conta (base quando nunca creditou).
+            $primeiroAporte = Aporte::where('banco_id', '=', $b->id)->orderBy('data_ref', 'asc')->first();
+            if (!$primeiroAporte || empty($primeiroAporte->data_ref)) {
+                continue; // sem aporte: nada aplicado ainda
+            }
+
             $conta = new stdClass;
             $conta->id         = $b->id;
             $conta->usuario_id = $b->usuario_id;
             $conta->pct        = (float) $b->cdi_percentual;
-            $conta->aplicacao  = substr($b->rendimento_data_aplicacao, 0, 10);
+            $conta->aplicacao  = substr($primeiroAporte->data_ref, 0, 10);
             $contas[] = $conta;
         }
         TTransaction::close();

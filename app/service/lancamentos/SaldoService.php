@@ -34,11 +34,18 @@ class SaldoService
 
         TTransaction::open('bolso');
         try {
-            [$bancos, $receitas, $despesas, $rendimentos] = self::carregarDados($usuarioId);
+            [$bancos, $receitas, $despesas, $rendimentos, $aportes] = self::carregarDados($usuarioId);
 
             $saldo = 0;
             foreach ($bancos as $banco) {
                 $saldo += (int) $banco->saldo_inicial;
+            }
+
+            // Aportes aplicados até hoje entram no saldo (base que rende).
+            foreach ($aportes as $ap) {
+                if (self::normalizaData(new DateTime(substr($ap->data_ref, 0, 10))) <= $hoje) {
+                    $saldo += (int) $ap->valor;
+                }
             }
 
             foreach ($receitas as $r) {
@@ -105,7 +112,7 @@ class SaldoService
 
         TTransaction::open('bolso');
         try {
-            [$bancos, $receitas, $despesas, $rendimentos] = self::carregarDados($usuarioId);
+            [$bancos, $receitas, $despesas, $rendimentos, $aportes] = self::carregarDados($usuarioId);
 
             // Rendimentos são passados (data <= hoje) e já entram no saldo de
             // partida via calcularSaldo; a projeção não estima rendimento futuro.
@@ -130,6 +137,11 @@ class SaldoService
                 if (self::aposCorte($efetiva, $d->banco_id, $bancos)) {
                     $add($efetiva, -(int) $d->valor);
                 }
+            }
+
+            // Aportes futuros (agendados) entram como entradas na data deles.
+            foreach ($aportes as $ap) {
+                $add(self::normalizaData(new DateTime(substr($ap->data_ref, 0, 10))), (int) $ap->valor);
             }
 
             // Projeta os modelos recorrentes (salário, contas fixas) nos meses
@@ -217,7 +229,7 @@ class SaldoService
 
         TTransaction::open('bolso');
         try {
-            [$bancos, $receitas, $despesas, $rendimentos] = self::carregarDados($usuarioId);
+            [$bancos, $receitas, $despesas, $rendimentos, $aportes] = self::carregarDados($usuarioId);
 
             $resultado = [];
             foreach ($bancos as $banco) {
@@ -231,11 +243,25 @@ class SaldoService
                 $item->ir             = 0;      // IR provisionado sobre o rendimento
                 $item->disponivel     = (int) $banco->saldo_inicial;
                 $item->liquido        = (int) $banco->saldo_inicial;
-                // guarda dados para o cálculo de IR
+                // dados para o cálculo de IR (regime + aportes)
                 $item->_regime        = $banco->regime_tributario ?: 'tributavel';
-                $item->_aplicacao     = !empty($banco->rendimento_data_aplicacao)
-                    ? substr($banco->rendimento_data_aplicacao, 0, 10) : null;
+                $item->_aportes       = [];
                 $resultado[$banco->id] = $item;
+            }
+
+            // Aportes aplicados até hoje: entram no saldo e definem as datas do IR.
+            foreach ($aportes as $ap) {
+                if (empty($ap->banco_id) || !isset($resultado[$ap->banco_id])) {
+                    continue;
+                }
+                $dataAp = self::normalizaData(new DateTime(substr($ap->data_ref, 0, 10)));
+                if ($dataAp <= $hoje) {
+                    $resultado[$ap->banco_id]->saldoEmConta += (int) $ap->valor;
+                    $resultado[$ap->banco_id]->_aportes[] = [
+                        'valor' => (int) $ap->valor,
+                        'data'  => substr($ap->data_ref, 0, 10),
+                    ];
+                }
             }
 
             foreach ($receitas as $r) {
@@ -281,27 +307,28 @@ class SaldoService
         }
 
         foreach ($resultado as $item) {
-            // IR provisionado sobre o rendimento, pela tabela regressiva (dias
-            // desde a aplicação). Isento ou sem aplicação => sem IR.
-            $dias = 0;
-            if (!empty($item->_aplicacao)) {
-                $dias = (int) (new DateTime($item->_aplicacao))->diff($hoje)->format('%a');
+            // IR provisionado sobre o rendimento: alíquota média ponderada pelos
+            // aportes (cada um com seu tempo aplicado). Isento => sem IR.
+            if ($item->_regime === 'isento' || $item->rendimento <= 0) {
+                $item->ir = 0;
+            } else {
+                $aliquota = ImpostoRenda::aliquotaPonderada($item->_aportes, $hoje);
+                $item->ir = (int) round($item->rendimento * $aliquota);
             }
-            $item->ir = ImpostoRenda::provisao($item->rendimento, $dias, $item->_regime);
 
             $item->disponivel = $item->saldoEmConta - $item->comprometido;
             $item->liquido    = $item->saldoEmConta - $item->ir; // se resgatar hoje
-            unset($item->_regime, $item->_aplicacao);
+            unset($item->_regime, $item->_aportes);
         }
 
         return array_values($resultado);
     }
 
     /**
-     * Carrega bancos (indexados por id), receitas, despesas e rendimentos do
-     * usuário. Requer uma transação aberta em 'bolso'.
+     * Carrega bancos (indexados por id), receitas, despesas, rendimentos e
+     * aportes do usuário. Requer uma transação aberta em 'bolso'.
      *
-     * @return array{0: array<int,Banco>, 1: Receita[], 2: Despesa[], 3: Rendimento[]}
+     * @return array{0: array<int,Banco>, 1: Receita[], 2: Despesa[], 3: Rendimento[], 4: Aporte[]}
      */
     private static function carregarDados($usuarioId): array
     {
@@ -325,7 +352,11 @@ class SaldoService
         $critRend->add(new TFilter('usuario_id', '=', $usuarioId));
         $rendimentos = (new TRepository('Rendimento'))->load($critRend);
 
-        return [$bancos, $receitas, $despesas, $rendimentos];
+        $critAp = new TCriteria;
+        $critAp->add(new TFilter('usuario_id', '=', $usuarioId));
+        $aportes = (new TRepository('Aporte'))->load($critAp);
+
+        return [$bancos, $receitas, $despesas, $rendimentos, $aportes];
     }
 
     /**

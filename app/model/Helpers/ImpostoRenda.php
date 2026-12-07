@@ -32,6 +32,31 @@ class ImpostoRenda
     }
 
     /**
+     * Alíquota média ponderada pelo valor de cada aporte, usando o tempo
+     * aplicado (dias) de cada um até a data de referência. Serve quando o
+     * principal é formado por vários aportes com datas diferentes.
+     *
+     * @param array    $aportes Lista de ['valor'=>centavos, 'data'=>'Y-m-d'].
+     * @param DateTime  $hoje
+     * @return float    Alíquota média (0 se não houver aportes com valor).
+     */
+    public static function aliquotaPonderada(array $aportes, DateTime $hoje): float
+    {
+        $somaValor = 0;
+        $somaPonderada = 0.0;
+        foreach ($aportes as $ap) {
+            $valor = (int) ($ap['valor'] ?? 0);
+            if ($valor <= 0 || empty($ap['data'])) {
+                continue;
+            }
+            $dias = (int) (new DateTime($ap['data']))->diff($hoje)->format('%a');
+            $somaValor     += $valor;
+            $somaPonderada += $valor * self::aliquota($dias);
+        }
+        return $somaValor > 0 ? $somaPonderada / $somaValor : 0.0;
+    }
+
+    /**
      * IR provisionado, em centavos, sobre um rendimento bruto (centavos).
      *
      * @param int    $rendimentoBrutoCentavos

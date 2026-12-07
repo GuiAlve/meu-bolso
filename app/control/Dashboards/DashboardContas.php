@@ -43,6 +43,7 @@ class DashboardContas extends TPage
 
         $panel = new TPanelGroup('<i class="fa-solid fa-building-columns fa-2x" style="margin-right:8px;"></i><b style="font-size:24px;">Contas</b>');
         $panel->addHeaderActionLink('<b>Novo banco</b>', new TAction(['BancoForm', 'onNovo'], ['register_state' => 'false']), 'fa:plus green');
+        $panel->addHeaderActionLink('Aportes', new TAction(['AporteLista', 'onReload']), 'fa:sack-dollar blue');
         $panel->add("<div class='row g-2 g-md-3'>{$cards}</div>");
 
         // Grid por conta
@@ -109,6 +110,10 @@ class DashboardContas extends TPage
             // Editar o banco direto daqui
             $acao_editar = new TDataGridAction(['BancoForm', 'onEdit'], ['id' => '{id}', 'register_state' => 'false']);
             $grid->addAction($acao_editar, 'Editar banco', 'far:edit blue');
+
+            // Adicionar um aporte já com a conta preenchida
+            $acao_aporte = new TDataGridAction(['AporteForm', 'onNovo'], ['banco_id' => '{id}', 'register_state' => 'false']);
+            $grid->addAction($acao_aporte, 'Novo aporte', 'fa:sack-dollar green');
 
             $grid->createModel();
             foreach ($contas as $c) {

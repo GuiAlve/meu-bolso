@@ -125,19 +125,17 @@ class CdiService
     }
 
     /**
-     * Menor data de aplicação entre as contas que rendem. Requer transação aberta.
+     * Menor data de aporte entre as contas que rendem. Requer transação aberta.
      */
     private static function menorDataAplicacao(): ?DateTime
     {
         $crit = new TCriteria;
-        $crit->add(new TFilter('rende', '=', 1));
-        $crit->add(new TFilter('rendimento_data_aplicacao', 'is not', null));
-        $crit->setProperty('order', 'rendimento_data_aplicacao asc');
+        $crit->setProperty('order', 'data_ref asc');
         $crit->setProperty('limit', 1);
 
-        $banco = (new TRepository('Banco'))->load($crit)[0] ?? null;
-        if ($banco && !empty($banco->rendimento_data_aplicacao)) {
-            return new DateTime(substr($banco->rendimento_data_aplicacao, 0, 10));
+        $aporte = (new TRepository('Aporte'))->load($crit)[0] ?? null;
+        if ($aporte && !empty($aporte->data_ref)) {
+            return new DateTime(substr($aporte->data_ref, 0, 10));
         }
         return null;
     }
