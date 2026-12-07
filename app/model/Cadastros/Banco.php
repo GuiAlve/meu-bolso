@@ -18,6 +18,10 @@ class Banco extends TRecord
         parent::addAttribute('saldo_inicial_data'); // data de referência do saldo inicial (conta só o que vem depois)
         parent::addAttribute('dia_fechamento');   // dia do mês em que a fatura do cartão fecha
         parent::addAttribute('dia_vencimento');   // dia do mês em que a fatura do cartão vence
+        parent::addAttribute('rende');                     // 1 = conta rende (CDI)
+        parent::addAttribute('cdi_percentual');            // ex.: 120 = 120% do CDI
+        parent::addAttribute('regime_tributario');         // 'tributavel' | 'isento'
+        parent::addAttribute('rendimento_data_aplicacao'); // data de aplicação (base do IR e do rendimento)
         parent::addAttribute('ativo');
         parent::addAttribute('usuario_id');
         parent::addAttribute('created_at');
